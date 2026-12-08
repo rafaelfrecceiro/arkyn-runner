@@ -1,0 +1,536 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Arkyn.Runner.Diagnostico;
+using Arkyn.Runner.Entrada;
+
+namespace Arkyn.Runner.Libretro;
+
+/// <summary>Núcleo ausente ou inválido (código de saída 10).</summary>
+internal sealed class NucleoInvalidoException(string mensagem, Exception? interna = null) : Exception(mensagem, interna);
+
+internal sealed record ConfigNucleo(string PastaSistema, string PastaSaves, IReadOnlyDictionary<string, string>? Opcoes = null, double HzTela = 60);
+
+/// <summary>
+/// Host de um núcleo libretro carregado com <see cref="NativeLibrary"/>. Os callbacks da API são estáticos
+/// (<c>UnmanagedCallersOnly</c>) e encaminham para <see cref="Atual"/>: um núcleo por processo (ADR-001).
+/// Toda chamada ao núcleo acontece na thread que o carregou (§6.4).
+/// </summary>
+internal sealed unsafe class Nucleo : IDisposable
+{
+    private const int MaxArgsLog = 12;
+
+    public static Nucleo? Atual { get; private set; }
+
+    private readonly nint _lib;
+    private readonly ConfigNucleo _config;
+    private readonly nint _pastaSistema;
+    private readonly nint _pastaSaves;
+    private void* _romNativa;
+    private nint _caminhoRom;
+    private Rom? _rom;
+    private bool _jogoCarregado;
+
+    private readonly delegate* unmanaged[Cdecl]<void> _init, _deinit, _run, _reset, _unloadGame;
+    private readonly delegate* unmanaged[Cdecl]<uint> _apiVersion;
+    private readonly delegate* unmanaged[Cdecl]<RetroSystemInfo*, void> _getSystemInfo;
+    private readonly delegate* unmanaged[Cdecl]<RetroSystemAvInfo*, void> _getAvInfo;
+    private readonly delegate* unmanaged[Cdecl]<uint, uint, void> _setControllerPortDevice;
+    private readonly delegate* unmanaged[Cdecl]<nuint> _serializeSize;
+    private readonly delegate* unmanaged[Cdecl]<void*, nuint, byte> _serialize, _unserialize;
+    private readonly delegate* unmanaged[Cdecl]<RetroGameInfo*, byte> _loadGame;
+    private readonly delegate* unmanaged[Cdecl]<uint, void*> _getMemoryData;
+    private readonly delegate* unmanaged[Cdecl]<uint, nuint> _getMemorySize;
+
+    private byte[] _quadro = [];
+    private short[] _audio = new short[8192];
+
+    private Nucleo(nint lib, ConfigNucleo config)
+    {
+        _lib = lib;
+        _config = config;
+        Opcoes = new Opcoes(config.Opcoes);
+        _pastaSistema = Marshal.StringToCoTaskMemUTF8(config.PastaSistema);
+        _pastaSaves = Marshal.StringToCoTaskMemUTF8(config.PastaSaves);
+
+        _init = (delegate* unmanaged[Cdecl]<void>)Exportacao("retro_init");
+        _deinit = (delegate* unmanaged[Cdecl]<void>)Exportacao("retro_deinit");
+        _run = (delegate* unmanaged[Cdecl]<void>)Exportacao("retro_run");
+        _reset = (delegate* unmanaged[Cdecl]<void>)Exportacao("retro_reset");
+        _unloadGame = (delegate* unmanaged[Cdecl]<void>)Exportacao("retro_unload_game");
+        _apiVersion = (delegate* unmanaged[Cdecl]<uint>)Exportacao("retro_api_version");
+        _getSystemInfo = (delegate* unmanaged[Cdecl]<RetroSystemInfo*, void>)Exportacao("retro_get_system_info");
+        _getAvInfo = (delegate* unmanaged[Cdecl]<RetroSystemAvInfo*, void>)Exportacao("retro_get_system_av_info");
+        _setControllerPortDevice = (delegate* unmanaged[Cdecl]<uint, uint, void>)Exportacao("retro_set_controller_port_device");
+        _serializeSize = (delegate* unmanaged[Cdecl]<nuint>)Exportacao("retro_serialize_size");
+        _serialize = (delegate* unmanaged[Cdecl]<void*, nuint, byte>)Exportacao("retro_serialize");
+        _unserialize = (delegate* unmanaged[Cdecl]<void*, nuint, byte>)Exportacao("retro_unserialize");
+        _loadGame = (delegate* unmanaged[Cdecl]<RetroGameInfo*, byte>)Exportacao("retro_load_game");
+        _getMemoryData = (delegate* unmanaged[Cdecl]<uint, void*>)Exportacao("retro_get_memory_data");
+        _getMemorySize = (delegate* unmanaged[Cdecl]<uint, nuint>)Exportacao("retro_get_memory_size");
+    }
+
+    // ---------- Estado público ----------
+
+    public Opcoes Opcoes { get; }
+    public string NomeNucleo { get; private set; } = "";
+    public string VersaoNucleo { get; private set; } = "";
+    public bool PrecisaCaminho { get; private set; }
+
+    /// <summary><c>valid_extensions</c> do núcleo (ex.: <c>"gb|gbc|dmg"</c>): escolhe a entrada certa dentro de um zip.</summary>
+    public string ExtensoesValidas { get; private set; } = "";
+    public RetroSystemAvInfo Av { get; private set; }
+    public FormatoPixel Formato { get; private set; } = FormatoPixel.Rgb1555;
+    public ulong QuirksSerializacao { get; private set; }
+    public IEntradaRetroPad? Entrada { get; set; }
+
+    /// <summary>Último quadro, compactado (pitch = largura × bytes por pixel).</summary>
+    public ReadOnlySpan<byte> Quadro => _quadro.AsSpan(0, LarguraQuadro * AlturaQuadro * BytesPorPixel);
+    public int LarguraQuadro { get; private set; }
+    public int AlturaQuadro { get; private set; }
+    public int BytesPorPixel => Formato == FormatoPixel.Xrgb8888 ? 4 : 2;
+    public bool QuadroNovo { get; set; }
+    public long QuadrosRepetidos { get; private set; }
+
+    /// <summary>Amostras estéreo (L,R intercaladas) produzidas desde o último <see cref="DescartarAudio"/>.</summary>
+    public ReadOnlySpan<short> Audio => _audio.AsSpan(0, AmostrasAudio * 2);
+    public int AmostrasAudio { get; private set; }
+
+    /// <summary>Comandos de ambiente pedidos: comando → (vezes, respondido com sucesso).</summary>
+    public SortedDictionary<uint, (int Vezes, bool Suportado)> Ambiente { get; } = [];
+
+    // ---------- Ciclo de vida ----------
+
+    /// <exception cref="NucleoInvalidoException">DLL ausente, que não carrega, sem as exportações da API ou de outra versão (código 10).</exception>
+    public static Nucleo Carregar(string dll, ConfigNucleo config)
+    {
+        if (Atual is not null)
+        {
+            throw new InvalidOperationException("Já há um núcleo carregado neste processo.");
+        }
+        var caminho = Path.GetFullPath(dll);
+        if (!File.Exists(caminho))
+        {
+            throw new NucleoInvalidoException($"Núcleo não encontrado: {caminho}");
+        }
+        nint lib;
+        try
+        {
+            lib = NativeLibrary.Load(caminho);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException)
+        {
+            throw new NucleoInvalidoException($"O núcleo não carrega ({caminho}): {ex.Message}", ex);
+        }
+        Nucleo n;
+        try
+        {
+            n = new Nucleo(lib, config);
+        }
+        catch (EntryPointNotFoundException ex)
+        {
+            NativeLibrary.Free(lib);
+            throw new NucleoInvalidoException($"Núcleo inválido ({caminho}): {ex.Message}", ex);
+        }
+        var versao = n._apiVersion();
+        if (versao != Retro.VersaoApi)
+        {
+            NativeLibrary.Free(lib);
+            throw new NucleoInvalidoException($"API libretro {versao} não suportada ({caminho}).");
+        }
+        Atual = n;
+        n.Iniciar();
+        return n;
+    }
+
+    private void Iniciar()
+    {
+
+        var setEnv = (delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, void*, byte>, void>)Exportacao("retro_set_environment");
+        setEnv(&CbAmbiente);
+
+        RetroSystemInfo info;
+        _getSystemInfo(&info);
+        NomeNucleo = Marshal.PtrToStringUTF8((nint)info.LibraryName) ?? "?";
+        VersaoNucleo = Marshal.PtrToStringUTF8((nint)info.LibraryVersion) ?? "?";
+        PrecisaCaminho = info.NeedFullpath != 0;
+        ExtensoesValidas = Marshal.PtrToStringUTF8((nint)info.ValidExtensions) ?? "";
+
+        _init();
+
+        ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<void*, uint, uint, nuint, void>, void>)Exportacao("retro_set_video_refresh"))(&CbVideo);
+        ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<short, short, void>, void>)Exportacao("retro_set_audio_sample"))(&CbAudioAmostra);
+        ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<short*, nuint, nuint>, void>)Exportacao("retro_set_audio_sample_batch"))(&CbAudioLote);
+        ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<void>, void>)Exportacao("retro_set_input_poll"))(&CbEntradaPoll);
+        ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, uint, uint, uint, short>, void>)Exportacao("retro_set_input_state"))(&CbEntradaEstado);
+
+        Log.Info($"Núcleo {NomeNucleo} {VersaoNucleo} (precisa de caminho: {PrecisaCaminho})");
+    }
+
+    /// <summary>
+    /// Carrega a ROM (em memória, salvo se o núcleo pedir caminho; zip aberto por <see cref="Libretro.Rom"/>).
+    /// Falso = o núcleo recusou (código 13).
+    /// </summary>
+    /// <param name="tmp">Onde extrair um zip quando o núcleo pede caminho (padrão: <c>%TEMP%\Arkyn</c>).</param>
+    /// <exception cref="RomIlegivelException">Arquivo ausente, ilegível ou zip sem entrada aceita (código 12).</exception>
+    public bool CarregarJogo(string rom, string? tmp = null)
+    {
+        if (_rom is not null)
+        {
+            throw new InvalidOperationException("Já há um jogo carregado neste núcleo.");
+        }
+        _rom = Libretro.Rom.Abrir(rom, PrecisaCaminho, ExtensoesValidas, tmp ?? Path.Combine(Path.GetTempPath(), "Arkyn"));
+        _caminhoRom = Marshal.StringToCoTaskMemUTF8(_rom.Caminho);
+        var info = new RetroGameInfo { Path = (byte*)_caminhoRom };
+        if (_rom.Dados is { } bytes)
+        {
+            _romNativa = NativeMemory.Alloc((nuint)Math.Max(1, bytes.Length));
+            bytes.CopyTo(new Span<byte>(_romNativa, bytes.Length));
+            info.Data = _romNativa;
+            info.Size = (nuint)bytes.Length;
+        }
+        Log.Info($"ROM: {(_rom.Dados is null ? "pelo caminho" : $"em memória ({_rom.Dados.Length:N0} bytes)")} · {_rom.Caminho}");
+        if (_loadGame(&info) == 0)
+        {
+            return false;
+        }
+        _jogoCarregado = true;
+
+        RetroSystemAvInfo av;
+        _getAvInfo(&av);
+        Av = av;
+        var g = av.Geometry;
+        _quadro = new byte[g.MaxWidth * g.MaxHeight * 4];
+        _setControllerPortDevice(0, Retro.DispositivoJoypad);
+        Log.Info($"Jogo carregado: {g.BaseWidth}x{g.BaseHeight} (máx {g.MaxWidth}x{g.MaxHeight}, aspecto {g.AspectRatio:0.###}), {av.Timing.Fps:0.####} fps, {av.Timing.SampleRate:0.##} Hz, pixel {Formato}");
+        return true;
+    }
+
+    public void Rodar() => _run();
+
+    public void Reiniciar() => _reset();
+
+    public void DescartarAudio() => AmostrasAudio = 0;
+
+    public byte[] Serializar()
+    {
+        var tamanho = _serializeSize();
+        var dados = new byte[(int)tamanho];
+        fixed (byte* p = dados)
+        {
+            if (_serialize(p, tamanho) == 0)
+            {
+                throw new InvalidOperationException("retro_serialize falhou.");
+            }
+        }
+        return dados;
+    }
+
+    /// <summary>Tamanho do estado agora (<c>retro_serialize_size</c>); alguns núcleos mudam depois dos primeiros quadros.</summary>
+    public int TamanhoEstado => (int)_serializeSize();
+
+    /// <summary>Serializa no buffer do chamador, sem alocar (rewind). Falso se o núcleo recusar.</summary>
+    public bool SerializarEm(Span<byte> destino)
+    {
+        fixed (byte* p = destino)
+        {
+            return _serialize(p, (nuint)destino.Length) != 0;
+        }
+    }
+
+    public bool Desserializar(ReadOnlySpan<byte> dados)
+    {
+        fixed (byte* p = dados)
+        {
+            return _unserialize(p, (nuint)dados.Length) != 0;
+        }
+    }
+
+    public ReadOnlySpan<byte> Memoria(uint id)
+    {
+        var p = _getMemoryData(id);
+        var t = _getMemorySize(id);
+        return p == null || t == 0 ? [] : new ReadOnlySpan<byte>(p, (int)t);
+    }
+
+    /// <summary>A mesma memória, para escrever (o <c>.srm</c> volta para a SAVE_RAM logo depois do <c>retro_load_game</c>).</summary>
+    public Span<byte> MemoriaGravavel(uint id)
+    {
+        var p = _getMemoryData(id);
+        var t = _getMemorySize(id);
+        return p == null || t == 0 ? [] : new Span<byte>(p, (int)t);
+    }
+
+    public void Dispose()
+    {
+        if (_jogoCarregado)
+        {
+            _unloadGame();
+            _jogoCarregado = false;
+        }
+        _deinit();
+        NativeLibrary.Free(_lib);
+        if (_romNativa != null)
+        {
+            NativeMemory.Free(_romNativa);
+            _romNativa = null;
+        }
+        Marshal.FreeCoTaskMem(_caminhoRom);
+        _rom?.Dispose(); // depois do unload: o núcleo pode estar com o arquivo extraído aberto
+        _rom = null;
+        // _pastaSistema/_pastaSaves e os valores de opções ficam vivos até o fim do processo: o núcleo pode ter guardado o ponteiro.
+        Atual = null;
+    }
+
+    private nint Exportacao(string nome) =>
+        NativeLibrary.TryGetExport(_lib, nome, out var p) ? p : throw new EntryPointNotFoundException($"O núcleo não exporta {nome}.");
+
+    // ---------- Ambiente ----------
+
+    private bool TratarAmbiente(uint comando, void* dados)
+    {
+        var ok = Responder(comando & ~Retro.Experimental, dados);
+        Ambiente[comando & ~Retro.Experimental] = Ambiente.TryGetValue(comando & ~Retro.Experimental, out var r) ? (r.Vezes + 1, ok) : (1, ok);
+        return ok;
+    }
+
+    private bool Responder(uint cmd, void* dados)
+    {
+        switch (cmd)
+        {
+            case ComandosAmbiente.GetCanDupe:
+            case ComandosAmbiente.GetJitCapable:
+                *(byte*)dados = 1;
+                return true;
+            case ComandosAmbiente.GetOverscan:
+            case ComandosAmbiente.GetFastforwarding:
+                *(byte*)dados = 0;
+                return true;
+            case ComandosAmbiente.SetPerformanceLevel:
+            case ComandosAmbiente.SetInputDescriptors:
+            case ComandosAmbiente.SetControllerInfo:
+            case ComandosAmbiente.SetSubsystemInfo:
+            case ComandosAmbiente.SetMemoryMaps:
+            case ComandosAmbiente.SetCoreOptionsDisplay:
+            case ComandosAmbiente.SetCoreOptionsUpdateDisplayCallback:
+            case ComandosAmbiente.SetSupportAchievements:
+            case ComandosAmbiente.GetInputBitmasks:
+                return true;
+            case ComandosAmbiente.SetSupportNoGame:
+                return true; // anotado; o Arkyn sempre carrega um jogo
+            case ComandosAmbiente.GetSystemDirectory:
+                *(nint*)dados = _pastaSistema;
+                return true;
+            case ComandosAmbiente.GetSaveDirectory:
+                *(nint*)dados = _pastaSaves;
+                return true;
+            case ComandosAmbiente.SetPixelFormat:
+                var f = *(int*)dados;
+                if (f is < 0 or > 2)
+                {
+                    return false;
+                }
+                Formato = (FormatoPixel)f;
+                return true;
+            case ComandosAmbiente.GetVariable:
+                return Opcoes.Responder((RetroVariable*)dados);
+            case ComandosAmbiente.SetVariables:
+                Opcoes.DeclararLegado((RetroVariable*)dados);
+                return true;
+            case ComandosAmbiente.SetVariable:
+                // dados nulo = o núcleo só pergunta se o host aceita
+                return dados == null || Opcoes.Definir((RetroVariable*)dados);
+            case ComandosAmbiente.GetVariableUpdate:
+                *(byte*)dados = Opcoes.Alteradas ? (byte)1 : (byte)0;
+                Opcoes.Alteradas = false;
+                return true;
+            case ComandosAmbiente.GetCoreOptionsVersion:
+                *(uint*)dados = 2;
+                return true;
+            case ComandosAmbiente.SetCoreOptions:
+                Opcoes.DeclararV1((byte*)dados);
+                return true;
+            case ComandosAmbiente.SetCoreOptionsIntl:
+                Opcoes.DeclararV1(*(byte**)dados); // { us*, local* }: usa o us
+                return true;
+            case ComandosAmbiente.SetCoreOptionsV2:
+                Opcoes.DeclararV2((byte*)dados);
+                return true;
+            case ComandosAmbiente.SetCoreOptionsV2Intl:
+                Opcoes.DeclararV2(*(byte**)dados);
+                return true;
+            case ComandosAmbiente.GetLogInterface:
+                *(nint*)dados = (nint)(delegate* unmanaged[Cdecl]<uint, byte*, nint, nint, nint, nint, nint, nint, nint, nint, nint, nint, nint, nint, void>)&CbLog;
+                return true;
+            case ComandosAmbiente.GetRumbleInterface:
+                *(nint*)dados = (nint)(delegate* unmanaged[Cdecl]<uint, int, ushort, byte>)&CbRumble;
+                return true;
+            case ComandosAmbiente.GetInputDeviceCapabilities:
+                *(ulong*)dados = (1UL << (int)Retro.DispositivoJoypad) | (1UL << (int)Retro.DispositivoAnalogico);
+                return true;
+            case ComandosAmbiente.GetLanguage:
+                *(uint*)dados = Retro.IdiomaPortuguesBrasil;
+                return true;
+            case ComandosAmbiente.GetAudioVideoEnable:
+                *(int*)dados = 3; // vídeo + áudio
+                return true;
+            case ComandosAmbiente.GetTargetRefreshRate:
+                *(float*)dados = (float)_config.HzTela;
+                return true;
+            case ComandosAmbiente.GetInputMaxUsers:
+                *(uint*)dados = 1;
+                return true;
+            case ComandosAmbiente.GetSavestateContext:
+                *(int*)dados = 0; // RETRO_SAVESTATE_CONTEXT_NORMAL
+                return true;
+            case ComandosAmbiente.GetMessageInterfaceVersion:
+                *(uint*)dados = 1;
+                return true;
+            case ComandosAmbiente.SetMessage:
+                Log.Nucleo("MSG", Marshal.PtrToStringUTF8((nint)((RetroMessage*)dados)->Msg) ?? "");
+                return true;
+            case ComandosAmbiente.SetMessageExt:
+                Log.Nucleo("MSG", Marshal.PtrToStringUTF8(*(nint*)dados) ?? "");
+                return true;
+            case ComandosAmbiente.SetSerializationQuirks:
+                QuirksSerializacao = *(ulong*)dados;
+                return true;
+            case ComandosAmbiente.SetGeometry:
+                var av = Av;
+                var g = *(RetroGameGeometry*)dados;
+                av.Geometry = g with { MaxWidth = av.Geometry.MaxWidth, MaxHeight = av.Geometry.MaxHeight };
+                Av = av;
+                return true;
+            case ComandosAmbiente.SetSystemAvInfo:
+                Av = *(RetroSystemAvInfo*)dados;
+                _quadro = new byte[Av.Geometry.MaxWidth * Av.Geometry.MaxHeight * 4];
+                return true;
+            case ComandosAmbiente.SetHwRender: // MVP: só render por software (ADR-003)
+            default:
+                return false;
+        }
+    }
+
+    // ---------- Callbacks ----------
+
+    private void ReceberQuadro(void* dados, uint largura, uint altura, nuint pitch)
+    {
+        if (dados == null)
+        {
+            QuadrosRepetidos++; // GET_CAN_DUPE: repete o anterior
+            QuadroNovo = true;
+            return;
+        }
+        var bpp = BytesPorPixel;
+        var linha = (int)largura * bpp;
+        var total = linha * (int)altura;
+        if (_quadro.Length < total)
+        {
+            _quadro = new byte[total];
+        }
+        var origem = (byte*)dados;
+        fixed (byte* destino = _quadro)
+        {
+            if ((int)pitch == linha)
+            {
+                Buffer.MemoryCopy(origem, destino, _quadro.Length, total);
+            }
+            else
+            {
+                for (var y = 0; y < altura; y++)
+                {
+                    Buffer.MemoryCopy(origem + (y * (long)pitch), destino + (y * linha), linha, linha);
+                }
+            }
+        }
+        LarguraQuadro = (int)largura;
+        AlturaQuadro = (int)altura;
+        QuadroNovo = true;
+    }
+
+    private void ReceberAudio(short* dados, int amostras)
+    {
+        var necessario = (AmostrasAudio + amostras) * 2;
+        if (_audio.Length < necessario)
+        {
+            Array.Resize(ref _audio, Math.Max(necessario, _audio.Length * 2));
+        }
+        new ReadOnlySpan<short>(dados, amostras * 2).CopyTo(_audio.AsSpan(AmostrasAudio * 2));
+        AmostrasAudio += amostras;
+    }
+
+    private short EstadoEntrada(uint porta, uint dispositivo, uint indice, uint id)
+    {
+        var e = Entrada;
+        if (e is null)
+        {
+            return 0;
+        }
+        switch (dispositivo & 0xFF)
+        {
+            case Retro.DispositivoJoypad:
+                var botoes = e.Botoes(porta);
+                return id == Retro.Mascara ? (short)botoes : (short)((botoes >> (int)id) & 1);
+            case Retro.DispositivoAnalogico:
+                return e.Analogico(porta, indice, id);
+            default:
+                return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static byte CbAmbiente(uint comando, void* dados)
+    {
+        try
+        {
+            return Atual?.TratarAmbiente(comando, dados) == true ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            Log.Erro($"Ambiente {ComandosAmbiente.Nome(comando)}: {ex.Message}");
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void CbVideo(void* dados, uint largura, uint altura, nuint pitch) => Atual?.ReceberQuadro(dados, largura, altura, pitch);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void CbAudioAmostra(short esquerda, short direita)
+    {
+        short* par = stackalloc short[2] { esquerda, direita };
+        Atual?.ReceberAudio(par, 1);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nuint CbAudioLote(short* dados, nuint amostras)
+    {
+        Atual?.ReceberAudio(dados, (int)amostras);
+        return amostras;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void CbEntradaPoll() => Atual?.Entrada?.Atualizar();
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static short CbEntradaEstado(uint porta, uint dispositivo, uint indice, uint id) =>
+        Atual?.EstadoEntrada(porta, dispositivo, indice, id) ?? 0;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static byte CbRumble(uint porta, int efeito, ushort forca) => 1;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void CbLog(uint nivel, byte* formato, nint a0, nint a1, nint a2, nint a3, nint a4, nint a5, nint a6, nint a7, nint a8, nint a9, nint a10, nint a11)
+    {
+        try
+        {
+            ReadOnlySpan<nint> args = [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11];
+            var texto = FormatoC.Formatar(formato, args[..MaxArgsLog]);
+            Log.Nucleo(nivel switch { 0 => "DBG", 1 => "INF", 2 => "AVI", _ => "ERR" }, texto);
+        }
+        catch
+        {
+            // log do núcleo nunca derruba o jogo
+        }
+    }
+}

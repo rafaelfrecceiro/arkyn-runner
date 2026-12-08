@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: MIT
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Arkyn.Core.Contrato.Ponte;
+
+namespace Arkyn.Core.Contrato.Pipe;
+
+/// <summary>
+/// Pedido de jogo (§7.2): o arquivo <c>tmp\pedido-&lt;sessao&gt;.json</c> que o Shell grava antes de lançar
+/// <c>Arkyn.Runner.exe --pipe arkyn-&lt;sessao&gt; --pedido &lt;arquivo&gt;</c>. Lido com as opções estritas da ponte
+/// (<see cref="JsonPonte.Opcoes"/>), inclusive o <see cref="SistemaId"/> (QA do M1, sprint 2).
+/// </summary>
+/// <remarks>
+/// Subiu do Runner para o Core na T-020 (o Shell grava na T-022, o Runner lê). <c>controles</c> (v7) é validado no
+/// formato; pedido escrito à mão pode omitir (o Runner usa o padrão de fábrica).
+/// </remarks>
+public sealed record PedidoJogo(
+    JogoPedido Jogo,
+    NucleoPedido Nucleo,
+    PastasPedido Pastas,
+    bool CarregarAuto,
+    Recursos Recursos,
+    RewindPedido Rewind,
+    int Volume,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Controles? Controles = null);
+
+/// <summary>
+/// <c>Chave</c> segue a §4.2 e dá nome ao <c>.srm</c>; <c>Caminho</c> é absoluto (<c>.cue</c>/<c>.m3u</c> nos discos);
+/// <c>TempoS</c> (v3) é o <c>jogo.tempo_jogado_s</c> antes desta sessão (base do <c>tempoS</c> dos slots gravados);
+/// <c>Nome</c> (v7) é o nome exibido, só para o arquivo da captura de tela.
+/// </summary>
+public sealed record JogoPedido(long Id, string Caminho, SistemaId Sistema, string Chave, long TempoS, string Nome);
+
+/// <summary><c>Versao</c> é a do catálogo (só vai para o log): a compatibilidade dos saves usa a que o núcleo relata.</summary>
+public sealed record NucleoPedido(string Dll, string Versao, IReadOnlyDictionary<string, string> Opcoes);
+
+/// <summary>
+/// <c>Sistema</c> = pasta da BIOS; <c>Saves</c> = <c>Saved Games\Arkyn\&lt;sistema&gt;\&lt;chave&gt;</c>; <c>Capturas</c> (v7) =
+/// <c>Imagens\Arkyn\&lt;sistema&gt;</c>, criada pelo Runner na 1ª captura.
+/// </summary>
+public sealed record PastasPedido(string Sistema, string Saves, string Tmp, string Capturas);
+
+public sealed record RewindPedido(int Segundos, int IntervaloQuadros, int OrcamentoMb);
+
+/// <summary>Pedido ausente, ilegível ou fora do contrato (o Runner sai com código 2, que o Shell trata como <c>EMULADOR_FALHOU</c>).</summary>
+public sealed class PedidoInvalidoException(string mensagem, Exception? interna = null) : Exception(mensagem, interna);
+
+public static partial class LeitorPedido
+{
+    /// <exception cref="PedidoInvalidoException"/>
+    public static PedidoJogo Ler(string caminho)
+    {
+        string json;
+        try
+        {
+            json = File.ReadAllText(caminho);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            throw new PedidoInvalidoException($"Pedido ilegível ({caminho}): {ex.Message}", ex);
+        }
+        return Interpretar(json);
+    }
+
+    /// <exception cref="PedidoInvalidoException"/>
+    public static PedidoJogo Interpretar(string json)
+    {
+        PedidoJogo? p;
+        try
+        {
+            p = JsonSerializer.Deserialize<PedidoJogo>(json, JsonPonte.Opcoes);
+        }
+        catch (JsonException ex)
+        {
+            throw new PedidoInvalidoException("Pedido fora do contrato: " + ex.Message, ex);
+        }
+        if (p is null)
+        {
+            throw new PedidoInvalidoException("Pedido vazio.");
+        }
+        Validar(p);
+        return p;
+    }
+
+    /// <summary>As regras além do formato; o Shell chama antes de gravar o pedido.</summary>
+    /// <exception cref="PedidoInvalidoException"/>
+    public static void Validar(PedidoJogo p)
+    {
+        // A chave dá nome ao .srm e aos slots: o formato de §4.2 impede que ela saia da pasta de saves.
+        Exigir(Chave().IsMatch(p.Jogo.Chave), $"jogo.chave fora do formato [a-z0-9-]{{1,80}}: '{p.Jogo.Chave}'");
+        Exigir(p.Jogo.Id > 0, "jogo.id precisa ser positivo");
+        Exigir(p.Jogo.TempoS >= 0, "jogo.tempoS não pode ser negativo");
+        Exigir(Path.IsPathFullyQualified(p.Jogo.Caminho), "jogo.caminho precisa ser absoluto");
+        Exigir(Path.IsPathFullyQualified(p.Nucleo.Dll), "nucleo.dll precisa ser absoluto");
+        Exigir(Path.IsPathFullyQualified(p.Pastas.Sistema), "pastas.sistema precisa ser absoluto");
+        Exigir(Path.IsPathFullyQualified(p.Pastas.Saves), "pastas.saves precisa ser absoluto");
+        Exigir(Path.IsPathFullyQualified(p.Pastas.Tmp), "pastas.tmp precisa ser absoluto");
+        Exigir(Path.IsPathFullyQualified(p.Pastas.Capturas), "pastas.capturas precisa ser absoluto"); // v7
+        Exigir(p.Jogo.Nome.Trim().Length > 0, "jogo.nome não pode ser vazio"); // v7
+        Exigir(p.Volume is >= 0 and <= 100, "volume fora de 0..100");
+        Exigir(p.Rewind.Segundos > 0, "rewind.segundos precisa ser positivo");
+        Exigir(p.Rewind.IntervaloQuadros >= 1, "rewind.intervaloQuadros precisa ser ≥ 1");
+        Exigir(p.Rewind.OrcamentoMb > 0, "rewind.orcamentoMb precisa ser positivo");
+        Exigir(p.Recursos.Velocidades.Count > 0 && p.Recursos.Velocidades.All(v => v is >= 1 and <= 32),
+            "recursos.velocidades precisa ter valores de 1 a 32");
+        Exigir(p.Recursos.Slots is >= 0 and <= NumeroSlot.Maximo, $"recursos.slots fora de 0..{NumeroSlot.Maximo} (RN-13)");
+    }
+
+    private static void Exigir(bool condicao, string erro)
+    {
+        if (!condicao)
+        {
+            throw new PedidoInvalidoException("Pedido inválido: " + erro);
+        }
+    }
+
+    [GeneratedRegex("^[a-z0-9-]{1,80}$", RegexOptions.CultureInvariant)]
+    private static partial Regex Chave();
+}

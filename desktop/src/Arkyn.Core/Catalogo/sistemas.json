@@ -1,0 +1,192 @@
+{
+  "versao": 1,
+  "extensoesAmbiguas": {
+    ".zip": "conteudo"
+  },
+  "sistemas": [
+    {
+      "id": "nes",
+      "nome": "NES",
+      "sigla": "NES",
+      "cor": "sis-nes",
+      "grupo": "retro",
+      "extensoes": [".nes", ".zip"],
+      "nucleo": {
+        "id": "fceumm",
+        "nome": "FCEUmm",
+        "versao": "(SVN) fb919fb",
+        "licenca": "GPL-2.0",
+        "fonte": "https://github.com/libretro/libretro-fceumm/tree/fb919fb6fa881aaa6279b765d480220579e5c606",
+        "arquivo": "fceumm_libretro.dll",
+        "url": "nucleos/fceumm-svn-fb919fb-73c1b592.zip",
+        "sha256": "65bfadf1ff75a72e6f4cfa74468a882552ffcd239cd9bcc57f7ca0f90c66f017",
+        "opcoes": {}
+      },
+      "bios": [],
+      "recursos": { "rewind": true, "velocidades": [1, 2, 4, 6, 8, 12], "slots": 10 },
+      "rewind": { "intervaloQuadros": 1 },
+      "screenscraperId": 3,
+      "thumbnailsNome": "Nintendo - Nintendo Entertainment System",
+      "dats": ["Nintendo - Nintendo Entertainment System"]
+    },
+    {
+      "id": "snes",
+      "nome": "Super Nintendo",
+      "sigla": "SNES",
+      "cor": "sis-snes",
+      "grupo": "retro",
+      "extensoes": [".sfc", ".smc", ".zip"],
+      "nucleo": {
+        "id": "snes9x",
+        "nome": "Snes9x",
+        "versao": "1.63 204ea1c",
+        "licenca": "não comercial",
+        "fonte": "https://github.com/libretro/snes9x/tree/204ea1c0b851f960cbf223075eb1c25641cb483c",
+        "arquivo": "snes9x_libretro.dll",
+        "url": "nucleos/snes9x-1.63-204ea1c-8ba1320f.zip",
+        "sha256": "b7e7dcdeaf2942dc6bc90681f1f0b02ae8dc12000eba578ee6a747692e00c375",
+        "opcoes": {}
+      },
+      "bios": [],
+      "recursos": { "rewind": true, "velocidades": [1, 2, 4, 6, 8, 12], "slots": 10 },
+      "rewind": { "intervaloQuadros": 1 },
+      "screenscraperId": 4,
+      "thumbnailsNome": "Nintendo - Super Nintendo Entertainment System",
+      "dats": ["Nintendo - Super Nintendo Entertainment System"]
+    },
+    {
+      "id": "md",
+      "nome": "Mega Drive",
+      "sigla": "MD",
+      "cor": "sis-md",
+      "grupo": "retro",
+      "extensoes": [".md", ".gen", ".smd", ".bin", ".zip"],
+      "nucleo": {
+        "id": "genesis_plus_gx",
+        "nome": "Genesis Plus GX",
+        "versao": "v1.7.4 51348f6",
+        "licenca": "não comercial",
+        "fonte": "https://github.com/libretro/Genesis-Plus-GX/tree/51348f65738b0c75f4b8b4488fbc67645e3769af",
+        "arquivo": "genesis_plus_gx_libretro.dll",
+        "url": "nucleos/genesis_plus_gx-1.7.4-51348f6-a180ad78.zip",
+        "sha256": "73232a0f18b75817101aaf9803387b3141f077df58c9d92d4aa542ecdf693919",
+        "opcoes": {}
+      },
+      "bios": [],
+      "recursos": { "rewind": true, "velocidades": [1, 2, 4, 6, 8, 12], "slots": 10 },
+      "rewind": { "intervaloQuadros": 1 },
+      "screenscraperId": 1,
+      "thumbnailsNome": "Sega - Mega Drive - Genesis",
+      "dats": ["Sega - Mega Drive - Genesis"]
+    },
+    {
+      "id": "sms",
+      "nome": "Master System",
+      "sigla": "SMS",
+      "cor": "sis-sms",
+      "grupo": "retro",
+      "extensoes": [".sms", ".zip"],
+      "nucleo": {
+        "id": "genesis_plus_gx",
+        "nome": "Genesis Plus GX",
+        "versao": "v1.7.4 51348f6",
+        "licenca": "não comercial",
+        "fonte": "https://github.com/libretro/Genesis-Plus-GX/tree/51348f65738b0c75f4b8b4488fbc67645e3769af",
+        "arquivo": "genesis_plus_gx_libretro.dll",
+        "url": "nucleos/genesis_plus_gx-1.7.4-51348f6-a180ad78.zip",
+        "sha256": "73232a0f18b75817101aaf9803387b3141f077df58c9d92d4aa542ecdf693919",
+        "opcoes": {}
+      },
+      "bios": [],
+      "recursos": { "rewind": true, "velocidades": [1, 2, 4, 6, 8, 12], "slots": 10 },
+      "rewind": { "intervaloQuadros": 1 },
+      "screenscraperId": 2,
+      "thumbnailsNome": "Sega - Master System - Mark III",
+      "dats": ["Sega - Master System - Mark III"]
+    },
+    {
+      "id": "gb",
+      "nome": "Game Boy",
+      "sigla": "GB",
+      "cor": "sis-gb",
+      "grupo": "retro",
+      "extensoes": [".gb", ".gbc", ".zip"],
+      "nucleo": {
+        "id": "gambatte",
+        "nome": "Gambatte",
+        "versao": "v0.5.0-netlink b14881d",
+        "licenca": "GPL-2.0",
+        "fonte": "https://github.com/libretro/gambatte-libretro/tree/b14881d382d251c75dcf465ccc9e0f1e1bb39ca9",
+        "arquivo": "gambatte_libretro.dll",
+        "url": "nucleos/gambatte-0.5.0-netlink-b14881d-7bcfb81b.zip",
+        "sha256": "a33058382e798e8828ec2fd683251c261eeb303da673ef165eb1279c8f579d3d",
+        "opcoes": {}
+      },
+      "bios": [
+        { "arquivo": "gb_bios.bin", "md5": ["32fbbd84168d3482956eb3c5051637f5"], "obrigatoria": false },
+        { "arquivo": "gbc_bios.bin", "md5": ["dbfce9db9deaa2567f6a84fde55f9680"], "obrigatoria": false }
+      ],
+      "recursos": { "rewind": true, "velocidades": [1, 2, 4, 6, 8, 12], "slots": 10 },
+      "rewind": { "intervaloQuadros": 1 },
+      "screenscraperId": 9,
+      "thumbnailsNome": "Nintendo - Game Boy",
+      "dats": ["Nintendo - Game Boy", "Nintendo - Game Boy Color"]
+    },
+    {
+      "id": "gba",
+      "nome": "Game Boy Advance",
+      "sigla": "GBA",
+      "cor": "sis-gba",
+      "grupo": "retro",
+      "extensoes": [".gba", ".zip"],
+      "nucleo": {
+        "id": "mgba",
+        "nome": "mGBA",
+        "versao": "0.11-205-1cf9aba",
+        "licenca": "MPL-2.0",
+        "fonte": "https://github.com/libretro/mgba/tree/1cf9aba08f86ce07e855cb255bfc254c56e24cd8",
+        "arquivo": "mgba_libretro.dll",
+        "url": "nucleos/mgba-0.11-205-1cf9aba-0c695122.zip",
+        "sha256": "3a718d78aeaa0c54b2818da6830eca88aac9dc396f68b1e5f99d246900cbeffc",
+        "opcoes": {}
+      },
+      "bios": [
+        { "arquivo": "gba_bios.bin", "md5": ["a860e8c0b6d573d191e4ec7db1b1e4f6"], "obrigatoria": false }
+      ],
+      "recursos": { "rewind": true, "velocidades": [1, 2, 4, 6, 8, 12], "slots": 10 },
+      "rewind": { "intervaloQuadros": 1 },
+      "screenscraperId": 12,
+      "thumbnailsNome": "Nintendo - Game Boy Advance",
+      "dats": ["Nintendo - Game Boy Advance"]
+    },
+    {
+      "id": "ps1",
+      "nome": "PlayStation",
+      "sigla": "PS1",
+      "cor": "sis-ps1",
+      "grupo": "retro",
+      "extensoes": [".cue", ".chd", ".m3u"],
+      "nucleo": {
+        "id": "pcsx_rearmed",
+        "nome": "PCSX ReARMed",
+        "versao": "r26 921faa0",
+        "licenca": "GPL-2.0",
+        "fonte": "https://github.com/libretro/pcsx_rearmed/tree/921faa093e588c892d702b96419af2196f3d08dc",
+        "arquivo": "pcsx_rearmed_libretro.dll",
+        "url": "nucleos/pcsx_rearmed-r26-921faa0-8c5e87fb.zip",
+        "sha256": "60220bb0f3127a89549c10d557f48dcb48a37907f2cd40a1bed0d95cc8a283bd",
+        "opcoes": {}
+      },
+      "bios": [
+        { "arquivo": "scph5501.bin", "md5": ["490f666e1afb15b7362b406ed1cea246"], "obrigatoria": true },
+        { "arquivo": "scph5500.bin", "md5": ["8dd7d5296a650fac7319bce665a6a53c"], "obrigatoria": false },
+        { "arquivo": "scph5502.bin", "md5": ["32736f17079d0b2b7024407c39bd3050"], "obrigatoria": false }
+      ],
+      "recursos": { "rewind": true, "velocidades": [1, 2, 4, 6, 8, 12], "slots": 10 },
+      "rewind": { "intervaloQuadros": 2 },
+      "screenscraperId": 57,
+      "thumbnailsNome": "Sony - PlayStation",
+      "dats": ["Sony - PlayStation"]
+    }
+  ]
+}

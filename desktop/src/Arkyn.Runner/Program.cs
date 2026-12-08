@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+using System.Globalization;
+using Arkyn.Core.Contrato;
+using Arkyn.Core.Contrato.Pipe;
+using Arkyn.Runner.Diagnostico;
+using Arkyn.Runner.Diagnostico.Entrada;
+using Arkyn.Runner.Diagnostico.Hid;
+using Arkyn.Runner.Laco;
+using Arkyn.Runner.Pipe;
+
+namespace Arkyn.Runner;
+
+/// <summary>
+/// Arkyn.Runner, um processo por jogo (ADR-001). Modo de produção (T-019, §7.2):
+/// <code>
+/// Arkyn.Runner --pedido tmp\pedido-N.json [--pipe arkyn-N] [--janela] [--segundos N] [--log arquivo]
+///              [--rewind-aos S --segurar-rewind D [--repetir-rewind P]]   (M1 segurado sozinho, medição da T-030)
+///              [--atalhos-roteiro]   (View + Menu e View + RT de mentira, aceite da T-032)
+///              [--vitrine-avisos]   (todas as pílulas de aviso, uma por segundo; com ARKYN_FOTO_HUD, a foto de cada, T-102)
+///              [--vitrine-cola]   (a cola de atalhos com o controle e com o teclado; com ARKYN_FOTO_HUD, hud-cola-*.png, T-104)
+/// Arkyn.Runner --teste-pipe --pedido tmp\pedido-N.json --pipe arkyn-N [--congelar S] [--painel-aos S] [--sair-aos S]   (sem núcleo nem janela, T-021)
+/// </code>
+/// Sem <c>--log</c>, o log vai para <c>%LOCALAPPDATA%\Arkyn\logs\runner-AAAAMMDD.log</c> (7 dias).
+/// Códigos de saída em <see cref="CodigoSaidaRunner"/>; <c>2</c> = argumentos ou pedido inválidos; <c>1</c> = falha
+/// inesperada (o Shell trata os dois como <c>EMULADOR_FALHOU</c>).
+/// Modos dos spikes, que ficam até a P-1, a P-3 e a P-6 fecharem (§15.4):
+/// <code>
+/// Arkyn.Runner --nucleo X_libretro.dll --rom jogo [--segundos N] [--janela] [--volume 0..100] [--auto-estado] [--log arquivo]
+///              [--velocidade 12] [--acelerar-sempre] [--alternar-aceleracao S] [--sem-rewind] [--intervalo 1] [--chave 60] [--teto-mb 512]
+///              [--rewind-aos S --segurar-rewind D [--repetir-rewind P]]
+/// Arkyn.Runner --teste-estado --nucleo X_libretro.dll --rom jogo [--quadros 300] [--log arquivo]
+/// Arkyn.Runner --medir-rewind --nucleo X_libretro.dll --rom jogo [--segundos 30] [--intervalo 1] [--chave 60]
+///              [--teto-mb 512] [--velocidade 12] [--aquecimento 600] [--ticks 600] [--inicio 200] [--quadro-final x.bmp]
+/// Arkyn.Runner --diagnostico [--janela] [--segundos N] [--log arquivo]
+/// Arkyn.Runner --diagnostico --hid [--janela] [--segundos N] [--vid 0B05] [--arquivo saida.txt]   (T-091, só leitura)
+/// Arkyn.Runner --nucleo X --rom Y --pipe arkyn-N [--tmp pasta] [--teclado-retropad] [--sem-latch]   (spike T-009)
+/// </code>
+/// Com <c>--pipe</c>, F1 (ou Guide) abre o painel do Shell.
+/// </summary>
+internal static class Program
+{
+    private static int Main(string[] args)
+    {
+        ConsoleDoPai.Anexar();
+        var a = Argumentos.Ler(args);
+        try
+        {
+            Log.Abrir(a.Texto("log"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine("Log indisponível: " + ex.Message); // o jogo abre mesmo sem log
+        }
+        Log.Info($"Arkyn.Runner {typeof(Program).Assembly.GetName().Version} (pid {Environment.ProcessId}) · {string.Join(' ', args)}");
+        try
+        {
+            if (a.Tem("diagnostico") && a.Tem("hid"))
+            {
+                Log.Info($"Arkyn.Runner --diagnostico --hid · log em {Log.Caminho}");
+                var vid = ushort.TryParse(a.Texto("vid"), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) ? v : TextoEntrada.VidAsus;
+                return DiagnosticoHid.Rodar(new OpcoesDiagnosticoHid(TelaCheia: !a.Tem("janela"), Segundos: a.Inteiro("segundos") ?? 0, vid, a.Texto("arquivo")));
+            }
+            if (a.Tem("diagnostico"))
+            {
+                Log.Info($"Arkyn.Runner --diagnostico · log em {Log.Caminho}");
+                return DiagnosticoEntrada.Rodar(telaCheia: !a.Tem("janela"), segundos: a.Inteiro("segundos") ?? 0);
+            }
+            if (a.Texto("pedido") is { } pedido)
+            {
+                return RodarPedido(pedido, a);
+            }
+            var dll = a.Texto("nucleo");
+            var rom = a.Texto("rom");
+            if (dll is null || rom is null)
+            {
+                Log.Erro("Uso: --pedido <arquivo.json> [--pipe nome] [--janela] [--segundos N] [--log arquivo] · ou --nucleo <dll> --rom <arquivo> [--teste-estado | --medir-rewind] [--segundos N] [--janela] [--volume 0..100] [--auto-estado] [--log arquivo] · ou --diagnostico [--janela] [--segundos N]");
+                return CodigoUso;
+            }
+            if (!File.Exists(dll))
+            {
+                Log.Erro($"Núcleo não encontrado: {dll}");
+                return (int)CodigoSaidaRunner.NucleoAusente;
+            }
+            if (!File.Exists(rom))
+            {
+                Log.Erro($"ROM não encontrada: {rom}");
+                return (int)CodigoSaidaRunner.RomIlegivel;
+            }
+
+            var tmp = Path.Combine(Path.GetTempPath(), "Arkyn", "spike");
+            var pastaSistema = Directory.CreateDirectory(Path.Combine(tmp, "sistema")).FullName;
+            var pastaSaves = Directory.CreateDirectory(Path.Combine(tmp, "saves")).FullName;
+            Log.Info($"Arkyn.Runner (spike) · log em {Log.Caminho}");
+
+            if (a.Tem("teste-estado"))
+            {
+                return TesteEstado.Rodar(dll, rom, a.Inteiro("quadros") ?? 300, pastaSistema, pastaSaves);
+            }
+            if (a.Tem("medir-rewind"))
+            {
+                return MedicaoRewind.Rodar(new OpcoesMedicao(dll, rom, pastaSistema, pastaSaves,
+                    Segundos: a.Inteiro("segundos") ?? 30,
+                    Intervalo: Math.Max(1, a.Inteiro("intervalo") ?? 1),
+                    CapturasPorChave: Math.Max(1, a.Inteiro("chave") ?? 60),
+                    TetoBytes: (a.Inteiro("teto-mb") ?? 512) * 1024L * 1024,
+                    Velocidade: Math.Clamp(a.Inteiro("velocidade") ?? 12, 1, 32),
+                    Aquecimento: a.Inteiro("aquecimento") ?? 600,
+                    TicksVelocidade: a.Inteiro("ticks") ?? 600,
+                    InicioJogo: a.Inteiro("inicio") ?? 200,
+                    QuadroFinal: a.Texto("quadro-final")));
+            }
+            return LacoJogo.Rodar(new OpcoesJogo(
+                dll,
+                rom,
+                a.Inteiro("segundos") ?? 0,
+                TelaCheia: !a.Tem("janela"),
+                Volume: Math.Clamp(a.Inteiro("volume") ?? 100, 0, 100) / 100f,
+                AutoEstado: a.Tem("auto-estado"),
+                pastaSistema,
+                pastaSaves)
+            {
+                Velocidade = Math.Clamp(a.Inteiro("velocidade") ?? 12, 2, 32),
+                AcelerarSempre = a.Tem("acelerar-sempre"),
+                AlternarAceleracaoS = Math.Max(0, a.Inteiro("alternar-aceleracao") ?? 0),
+                RoteiroRewind = Roteiro(a),
+                RoteiroAtalhos = a.Tem("atalhos-roteiro"),
+                VitrineAvisos = a.Tem("vitrine-avisos"),
+                VitrineCola = a.Tem("vitrine-cola"),
+                Rewind = !a.Tem("sem-rewind"),
+                IntervaloRewind = Math.Max(1, a.Inteiro("intervalo") ?? 1),
+                CapturasPorChave = Math.Max(1, a.Inteiro("chave") ?? 60),
+                TetoRewindBytes = (a.Inteiro("teto-mb") ?? 512) * 1024L * 1024,
+                Pipe = a.Texto("pipe"),
+                PastaTmp = a.Texto("tmp") ?? Path.Combine(tmp, "tmp"),
+                TecladoRetroPad = a.Tem("teclado-retropad"),
+                Latch = !a.Tem("sem-latch"),
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Erro("Falha: " + ex);
+            return 1;
+        }
+        finally
+        {
+            Log.Fechar();
+        }
+    }
+
+    /// <summary>Medição da T-030: <c>--rewind-aos S --segurar-rewind D [--repetir-rewind P]</c> (nulo sem <c>--rewind-aos</c>).</summary>
+    private static RoteiroRewind? Roteiro(Argumentos a) =>
+        a.Inteiro("rewind-aos") is { } inicio
+            ? new RoteiroRewind(inicio, a.Inteiro("segurar-rewind") ?? 10, a.Inteiro("repetir-rewind") ?? 0)
+            : null;
+
+    /// <summary>Argumentos ou pedido inválidos (fora da tabela do §7.2: o Shell trata como <c>EMULADOR_FALHOU</c>).</summary>
+    internal const int CodigoUso = 2;
+
+    /// <summary>Modo de produção: o pedido do Shell (§7.2) vira as opções do laço.</summary>
+    private static int RodarPedido(string arquivo, Argumentos a)
+    {
+        PedidoJogo p;
+        try
+        {
+            p = LeitorPedido.Ler(arquivo);
+        }
+        catch (PedidoInvalidoException ex)
+        {
+            Log.Erro(ex.Message);
+            return CodigoUso;
+        }
+        if (a.Tem("teste-pipe"))
+        {
+            if (a.Texto("pipe") is not { } pipe)
+            {
+                Log.Erro("--teste-pipe precisa de --pipe.");
+                return CodigoUso;
+            }
+            return ModoTestePipe.Rodar(p, pipe, congelarS: a.Inteiro("congelar") ?? 0, painelAosS: a.Inteiro("painel-aos") ?? 0,
+                sairAosS: a.Inteiro("sair-aos") ?? 0);
+        }
+        Log.Info($"Pedido: jogo {p.Jogo.Id} ({p.Jogo.Sistema}, {p.Jogo.Chave}) · núcleo {Path.GetFileName(p.Nucleo.Dll)} {p.Nucleo.Versao} · carregarAuto {p.CarregarAuto} · {p.Recursos.Slots} slots · log em {Log.Caminho}");
+        foreach (var pasta in new[] { p.Pastas.Saves, p.Pastas.Tmp, p.Pastas.Sistema })
+        {
+            Directory.CreateDirectory(pasta);
+        }
+        return LacoJogo.Rodar(new OpcoesJogo(
+            p.Nucleo.Dll,
+            p.Jogo.Caminho,
+            a.Inteiro("segundos") ?? 0,
+            TelaCheia: !a.Tem("janela"),
+            Volume: p.Volume / 100f,
+            AutoEstado: false,
+            p.Pastas.Sistema,
+            p.Pastas.Saves)
+        {
+            Velocidade = OpcoesJogo.VelocidadeInicial(p.Recursos.Velocidades), // T-126: 2× (antes a maior, 12×)
+            Velocidades = p.Recursos.Velocidades,
+            Rewind = p.Recursos.Rewind,
+            IntervaloRewind = p.Rewind.IntervaloQuadros,
+            SegundosRewind = p.Rewind.Segundos,
+            TetoRewindBytes = p.Rewind.OrcamentoMb * 1024L * 1024,
+            RoteiroRewind = Roteiro(a),
+            RoteiroAtalhos = a.Tem("atalhos-roteiro"),
+            VitrineAvisos = a.Tem("vitrine-avisos"),
+            VitrineCola = a.Tem("vitrine-cola"),
+            Pipe = a.Texto("pipe"),
+            PastaTmp = p.Pastas.Tmp,
+            OpcoesNucleo = p.Nucleo.Opcoes,
+            ArquivoSrm = Path.Combine(p.Pastas.Saves, p.Jogo.Chave + ".srm"),
+            Slots = new SlotsPedido(p.Pastas.Saves, p.Recursos.Slots, p.Jogo.Sistema, p.Jogo.Chave, p.CarregarAuto, p.Jogo.TempoS),
+            Controles = p.Controles,
+            PastaCapturas = p.Pastas.Capturas, // v7: a captura de tela (pasta criada na 1ª)
+            NomeJogo = p.Jogo.Nome,
+        });
+    }
+}
+
+/// <summary><c>--chave valor</c> e <c>--flag</c>.</summary>
+internal sealed class Argumentos
+{
+    private readonly Dictionary<string, string?> _v = new(StringComparer.OrdinalIgnoreCase);
+
+    public static Argumentos Ler(string[] args)
+    {
+        var r = new Argumentos();
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (!args[i].StartsWith("--", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            var chave = args[i][2..];
+            string? valor = null;
+            if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
+            {
+                valor = args[++i];
+            }
+            r._v[chave] = valor;
+        }
+        return r;
+    }
+
+    public bool Tem(string chave) => _v.ContainsKey(chave);
+
+    public string? Texto(string chave) => _v.TryGetValue(chave, out var v) ? v : null;
+
+    public int? Inteiro(string chave) =>
+        int.TryParse(Texto(chave), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
+}

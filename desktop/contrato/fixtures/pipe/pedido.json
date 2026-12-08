@@ -1,0 +1,208 @@
+{
+  "jogo": {
+    "id": 12,
+    "caminho": "D:\\ROMs\\snes\\Super Aleste (Japan).zip",
+    "sistema": "snes",
+    "chave": "c-4aaf35a1",
+    "tempoS": 1123,
+    "nome": "Super Aleste"
+  },
+  "nucleo": {
+    "dll": "C:\\Users\\voce\\AppData\\Local\\Arkyn\\nucleos\\snes9x-1.63-204ea1c-8ba1320f\\snes9x_libretro.dll",
+    "versao": "1.63 204ea1c",
+    "opcoes": {
+      "snes9x_region": "auto"
+    }
+  },
+  "pastas": {
+    "sistema": "C:\\Users\\voce\\Saved Games\\Arkyn\\bios",
+    "saves": "C:\\Users\\voce\\Saved Games\\Arkyn\\snes\\c-4aaf35a1",
+    "tmp": "C:\\Users\\voce\\AppData\\Local\\Arkyn\\tmp",
+    "capturas": "C:\\Users\\voce\\Pictures\\Arkyn\\snes"
+  },
+  "carregarAuto": true,
+  "recursos": {
+    "rewind": true,
+    "velocidades": [
+      1,
+      2,
+      4,
+      6,
+      8,
+      12
+    ],
+    "slots": 10
+  },
+  "rewind": {
+    "segundos": 30,
+    "intervaloQuadros": 1,
+    "orcamentoMb": 512
+  },
+  "controles": {
+    "painel": [
+      [
+        {
+          "tipo": "botao",
+          "codigo": "BACK",
+          "rotulo": "View"
+        },
+        {
+          "tipo": "botao",
+          "codigo": "START",
+          "rotulo": "Menu"
+        }
+      ],
+      [
+        {
+          "tipo": "tecla",
+          "codigo": "F1",
+          "rotulo": "F1"
+        }
+      ]
+    ],
+    "rewind": [
+      [
+        {
+          "tipo": "botao",
+          "codigo": "BACK",
+          "rotulo": "View"
+        },
+        {
+          "tipo": "botao",
+          "codigo": "LEFTTRIGGER",
+          "rotulo": "LT"
+        }
+      ],
+      [
+        {
+          "tipo": "tecla",
+          "codigo": "Backspace",
+          "rotulo": "Backspace"
+        }
+      ]
+    ],
+    "acelerar": [
+      [
+        {
+          "tipo": "botao",
+          "codigo": "BACK",
+          "rotulo": "View"
+        },
+        {
+          "tipo": "botao",
+          "codigo": "RIGHTTRIGGER",
+          "rotulo": "RT"
+        }
+      ],
+      [
+        {
+          "tipo": "tecla",
+          "codigo": "Tab",
+          "rotulo": "Tab"
+        }
+      ]
+    ],
+    "salvarRapido": [
+      [
+        {
+          "tipo": "botao",
+          "codigo": "LEFTSHOULDER",
+          "rotulo": "LB"
+        },
+        {
+          "tipo": "botao",
+          "codigo": "RIGHTTRIGGER",
+          "rotulo": "RT"
+        }
+      ],
+      [
+        {
+          "tipo": "tecla",
+          "codigo": "Left Shift",
+          "rotulo": "Shift"
+        },
+        {
+          "tipo": "tecla",
+          "codigo": "F2",
+          "rotulo": "F2"
+        }
+      ]
+    ],
+    "carregarRapido": [
+      [
+        {
+          "tipo": "botao",
+          "codigo": "BACK",
+          "rotulo": "View"
+        },
+        {
+          "tipo": "botao",
+          "codigo": "LEFTSHOULDER",
+          "rotulo": "LB"
+        }
+      ],
+      [
+        {
+          "tipo": "tecla",
+          "codigo": "F4",
+          "rotulo": "F4"
+        }
+      ]
+    ],
+    "slotAnterior": [
+      [
+        {
+          "tipo": "botao",
+          "codigo": "BACK",
+          "rotulo": "View"
+        },
+        {
+          "tipo": "botao",
+          "codigo": "DPLEFT",
+          "rotulo": "←"
+        }
+      ],
+      [
+        {
+          "tipo": "tecla",
+          "codigo": "F6",
+          "rotulo": "F6"
+        }
+      ]
+    ],
+    "slotProximo": [
+      [
+        {
+          "tipo": "botao",
+          "codigo": "BACK",
+          "rotulo": "View"
+        },
+        {
+          "tipo": "botao",
+          "codigo": "DPRIGHT",
+          "rotulo": "→"
+        }
+      ],
+      [
+        {
+          "tipo": "tecla",
+          "codigo": "F7",
+          "rotulo": "F7"
+        }
+      ]
+    ],
+    "captura": [
+      [
+        {
+          "tipo": "botao",
+          "codigo": "RIGHTSTICK",
+          "rotulo": "R3"
+        }
+      ]
+    ],
+    "reiniciar": [],
+    "sairDoJogo": [],
+    "toqueAbrePainel": true
+  },
+  "volume": 100
+}

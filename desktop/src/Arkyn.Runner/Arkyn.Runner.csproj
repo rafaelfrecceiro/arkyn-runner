@@ -1,0 +1,38 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Host libretro próprio, um processo por jogo (ADR-001, ADR-003). -->
+  <PropertyGroup>
+    <!-- WinExe desde a T-019: o Shell lança sem console. No terminal, o Runner se anexa ao console do pai
+         (Diagnostico/ConsoleDoPai.cs); saída redirecionada (testes, scripts) funciona como antes. -->
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Arkyn.Runner</RootNamespace>
+    <AssemblyName>Arkyn.Runner</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- JIT completo na carga: com a compilação em camadas, a troca de camada dos métodos quentes dava um engasgo
+         único de 30–40 ms perto dos 10 s de 12x (vsync perdido). Custo: ~100 ms a mais para abrir (T-006). -->
+    <TieredCompilation>false</TieredCompilation>
+    <!-- O mesmo ícone do Shell (T-052); a SDL3 tira dele o ícone da janela do jogo. Cópia própria desde a T-137: o
+         fonte público do Runner compila sem o Shell (o empacotar.ps1 confere que as duas cópias são iguais). -->
+    <ApplicationIcon>Recursos\arkyn.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Arkyn.Core\Arkyn.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ppy.SDL3-CS" />
+    <!-- Log em arquivo diário (T-019); o Serilog vem junto, na versão que o sink pede. -->
+    <PackageReference Include="Serilog.Sinks.File" />
+    <!-- Mesmo Serilog do Shell (T-070): Shell e Runner dividem a pasta do app instalado. -->
+    <PackageReference Include="Serilog" />
+    <!-- Indicadores no jogo (T-033): a pílula é desenhada com SkiaSharp numa textura SDL. -->
+    <PackageReference Include="SkiaSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Sora variável (OFL 1.1, google/fonts ofl/sora), a fonte do design.md; a licença vai junto. -->
+    <EmbeddedResource Include="Hud\Fontes\Sora.ttf" LogicalName="Arkyn.Runner.Hud.Sora.ttf" />
+    <None Include="Hud\Fontes\OFL.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Arkyn.Runner.Tests" />
+  </ItemGroup>
+</Project>

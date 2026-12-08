@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Arkyn.Core/Arkyn.Core.csproj" />
+    <Project Path="src/Arkyn.Runner/Arkyn.Runner.csproj" />
+  </Folder>
+  <Folder Name="/ferramentas/">
+    <Project Path="ferramentas/Arkyn.Dats/Arkyn.Dats.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Arkyn.Runner.Tests/Arkyn.Runner.Tests.csproj" />
+  </Folder>
+  <Folder Name="/itens/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+  </Folder>
+</Solution>

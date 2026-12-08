@@ -1,0 +1,31 @@
+<Project>
+  <!-- Vale para todos os projetos C# de desktop/ (src, tests e ferramentas). -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <!-- Nulidade é erro; os demais avisos aparecem no build e são tratados na hora. -->
+    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Deterministic>true</Deterministic>
+    <SatelliteResourceLanguages>pt-BR;en</SatelliteResourceLanguages>
+    <Company>Arkyn</Company>
+    <Product>Arkyn</Product>
+    <Version>0.0.1</Version>
+  </PropertyGroup>
+
+  <!-- Projetos de teste (nome terminando em .Tests): xUnit + NSubstitute. -->
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="NSubstitute" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,50 @@
+<Project>
+  <!-- Gerenciamento central de versões (CPM): os .csproj citam o pacote sem versão. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup Label="Shell">
+    <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+  </ItemGroup>
+  <ItemGroup Label="Infra: dados (T-015)">
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+  </ItemGroup>
+  <ItemGroup Label="Infra: artes (T-035)">
+    <!-- Redimensiona e grava WebP; cor dominante (MIT). -->
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+  </ItemGroup>
+  <ItemGroup Label="Infra: segredos (T-036)">
+    <!-- DPAPI (CurrentUser) do segredos.bin; fora do framework base no net10.0-windows sem WPF. -->
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
+  </ItemGroup>
+  <ItemGroup Label="Infra: atualização (T-041)">
+    <!-- ADR-010: UpdateManager e VelopackApp; mesma versão da ferramenta local vpk (.config/dotnet-tools.json). -->
+    <PackageVersion Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+  <ItemGroup Label="Shell: logs (T-028)">
+    <PackageVersion Include="Serilog.Extensions.Hosting" Version="10.0.0" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
+    <!-- T-070: o Runner fixa o mesmo Serilog do Shell (o Hosting puxa o 4.3.0); os dois dividem a pasta do app. -->
+    <PackageVersion Include="Serilog" Version="4.3.0" />
+  </ItemGroup>
+  <ItemGroup Label="Runner">
+    <PackageVersion Include="ppy.SDL3-CS" Version="2026.1002.1" />
+  </ItemGroup>
+  <ItemGroup Label="Core">
+    <!-- Índice de identificação embutido (T-016), lido em memória e só para leitura. -->
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <!-- CRC32 vetorizado da varredura (T-017). -->
+    <PackageVersion Include="System.IO.Hashing" Version="10.0.15" />
+    <!-- Anel de rewind (T-006; no Core desde a T-074). -->
+    <PackageVersion Include="K4os.Compression.LZ4" Version="1.3.8" />
+  </ItemGroup>
+  <ItemGroup Label="Testes">
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <PackageVersion Include="NSubstitute" Version="6.2.0" />
+  </ItemGroup>
+</Project>

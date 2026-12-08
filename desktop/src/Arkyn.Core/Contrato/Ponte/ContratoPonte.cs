@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+using System.Collections.Frozen;
+
+namespace Arkyn.Core.Contrato.Ponte;
+
+/// <summary>Tipos de um método: <c>typeof(Vazio)</c> quando o campo (<c>p</c> ou <c>r</c>) não existe no envelope.</summary>
+public sealed record DefMetodo(Type P, Type R);
+
+/// <summary>
+/// Tabela do contrato §7.1 no lado C#: método → (p, r) e evento → p. O despacho do Shell confere cada
+/// atendente contra esta tabela, e o teste de fixtures confere que ela bate com <c>contrato/fixtures/</c>.
+/// </summary>
+public static class ContratoPonte
+{
+    private static readonly Type V = typeof(Vazio);
+
+    public static FrozenDictionary<string, DefMetodo> Metodos { get; } = new Dictionary<string, DefMetodo>
+    {
+        ["app.estado"] = new(V, typeof(AppEstadoR)),
+        ["app.sair"] = new(V, V), // v5 (DU-15, ADR-017)
+        ["app.minimizar"] = new(V, V), // v5
+        ["fs.raizes"] = new(V, typeof(FsRaizesR)),
+        ["fs.listar"] = new(typeof(CaminhoP), typeof(FsListarR)),
+        ["pastas.listar"] = new(V, typeof(PastasR)),
+        ["pastas.adicionar"] = new(typeof(CaminhoP), typeof(PastasR)),
+        ["pastas.remover"] = new(typeof(IdP), typeof(PastasR)),
+        ["biblioteca.varrer"] = new(V, typeof(IniciadaR)),
+        ["biblioteca.listar"] = new(V, typeof(BibliotecaListarR)),
+        ["jogo.detalhe"] = new(typeof(IdP), typeof(JogoDetalheR)),
+        ["jogo.corrigir"] = new(typeof(JogoCorrigirP), typeof(JogoR)),
+        ["tags.criar"] = new(typeof(NomeP), typeof(TagsR)),
+        ["tags.apagar"] = new(typeof(IdP), typeof(TagsR)),
+        ["jogo.tags"] = new(typeof(JogoTagsP), typeof(JogoR)),
+        ["contas.estado"] = new(V, typeof(ContasEstadoR)),
+        ["contas.conectar"] = new(typeof(ContasConectarP), typeof(ContaR)),
+        ["contas.desconectar"] = new(typeof(ServicoP), typeof(ContaR)),
+        ["nucleos.instalar"] = new(typeof(NucleosInstalarP), typeof(IniciadaR)),
+        ["nucleos.reinstalar"] = new(typeof(SistemaP), typeof(IniciadaR)),
+        ["jogo.abrir"] = new(typeof(JogoAbrirP), typeof(JogoAbrirR)),
+        ["painel.salvar"] = new(typeof(PainelSalvarP), typeof(SlotsR)),
+        ["painel.carregar"] = new(typeof(PainelCarregarP), V),
+        ["painel.apagar"] = new(typeof(PainelApagarP), typeof(SlotsR)),
+        ["painel.velocidade"] = new(typeof(VelocidadeX), typeof(VelocidadeX)),
+        ["painel.fechar"] = new(V, V),
+        ["painel.reiniciar"] = new(V, V),
+        ["painel.sair"] = new(V, V),
+        ["config.ler"] = new(V, typeof(Config)),
+        ["config.gravar"] = new(typeof(ConfigParcial), typeof(Config)),
+        ["controles.capturar"] = new(V, typeof(ControlesCapturarR)), // v6: sem p
+        ["atualizacao.verificar"] = new(V, typeof(AtualizacaoVerificarR)),
+        ["atualizacao.instalar"] = new(V, V),
+        ["dados.apagarTudo"] = new(typeof(DadosApagarTudoP), V),
+        ["log.ui"] = new(typeof(LogUiP), V),
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    public static FrozenDictionary<string, Type> Eventos { get; } = new Dictionary<string, Type>
+    {
+        ["varredura.progresso"] = typeof(VarreduraProgresso),
+        ["varredura.fim"] = typeof(VarreduraFim),
+        ["jogos.alterados"] = typeof(JogosAlterados),
+        ["arte.progresso"] = typeof(ArteProgresso),
+        ["nucleos.progresso"] = typeof(NucleosProgresso),
+        ["nucleos.erro"] = typeof(NucleosErro),
+        ["rede.status"] = typeof(RedeStatus),
+        ["jogo.iniciado"] = typeof(JogoIniciado),
+        ["painel.abrir"] = typeof(PainelAbrir),
+        ["jogo.encerrado"] = typeof(JogoEncerrado),
+        ["atualizacao.progresso"] = typeof(AtualizacaoProgresso),
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+}

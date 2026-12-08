@@ -1,0 +1,37 @@
+# Arkyn.Dats
+
+Gera o índice de identificação offline (`src/Arkyn.Core/Identificacao/identificacao.db`, embutido no Core) a partir dos DATs do [libretro-database](https://github.com/libretro/libretro-database) (ADR-007, T-016).
+
+## Fonte fixada
+
+| | |
+|---|---|
+| Repositório | `libretro/libretro-database` (GitHub oficial) |
+| Commit | `349eee8f742f3990570f210b2f15da7614acab88` (2026-12-05) |
+| DATs | No-Intro: NES, SNES, Mega Drive, Master System, Game Boy, Game Boy Color e GBA (`metadat/no-intro/`); Redump: PlayStation (`metadat/redump/`) |
+
+O commit e o SHA-256 de cada DAT ficam em `dats.json`. A ferramenta baixa de `raw.githubusercontent.com/<repo>/<commit>/<caminho>` e recusa um arquivo cujo SHA-256 não bata. Qual DAT vai para qual sistema vem do campo `dats` do `sistemas.json` (Core); os dois precisam listar os mesmos DATs.
+
+## Rodar (em `desktop/`)
+
+```
+dotnet run --project ferramentas/Arkyn.Dats
+```
+
+- Os DATs baixados ficam em `ferramentas/Arkyn.Dats/saida/dats/<commit>/` (fora do Git) e são reaproveitados.
+- `--saida <arquivo>` grava em outro lugar (padrão: o `identificacao.db` do Core).
+- No fim, a ferramenta abre o arquivo com o mesmo leitor do app (`IndiceIdentificacao`) e mostra tamanho, commit e SHA-256. A mesma entrada dá o mesmo arquivo byte a byte.
+- Depois de gerar: `dotnet test tests/Arkyn.Core.Tests` (os testes da T-016 procuram um jogo conhecido de cada DAT) e commit do `.db` junto com o `dats.json`.
+
+## Atualizar os DATs
+
+1. Troque `commit` em `dats.json` pelo SHA completo (40 dígitos) do commit novo; nunca um branch.
+2. `dotnet run --project ferramentas/Arkyn.Dats -- --aceitar-hashes` grava no `dats.json` os SHA-256 do que baixou.
+3. Atualize a tabela acima e rode os testes.
+
+## O que entra no índice
+
+- **Cartuchos (No-Intro):** `crc32 + tamanho` de cada rom → nome do DAT e região. O CRC é o do conteúdo **sem cabeçalho**: no NES vale a rom `.unh` do DAT e a `.nes` (com os 16 bytes do iNES) é ignorada (`ignorarExtensoes`); no SNES o DAT já é sem o cabeçalho de copiadora.
+- **PS1 (Redump):** serial normalizado (`SLUS00594`) → jogo. Variantes do DAT (`SLUS-00594-0`, `SLUS-01297GH`) cedem ao serial puro. O CRC das trilhas não entra.
+- **Nome:** chave do nome completo (`Super Mario World (USA)`) e do título (`Super Mario World`, com a região preferida: World, USA, Europe, Brazil, sem Beta/Proto/Rev), para a varredura identificar pelo nome do arquivo quando não houver hash nem serial (ex.: `.chd`).
+- As regras de normalização ficam em `Core/Identificacao/Normalizacao.cs`. Mudou uma regra, regenere o índice.

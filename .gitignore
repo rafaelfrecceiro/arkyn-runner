@@ -1,0 +1,21 @@
+# .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/
+*.trx
+*.binlog
+
+# Insumos baixados pelo desktop/scripts/baixar-spike-runner.ps1 (núcleos e ROMs)
+/roms/
+*_libretro.dll
+*.state
+*.srm
+
+# Logs e sistema
+*.log
+logs/
+Thumbs.db
+.DS_Store

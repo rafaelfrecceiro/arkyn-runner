@@ -1,0 +1,18 @@
+{
+  "e": "painel",
+  "quadro": "quadro-7.png",
+  "slots": [
+    { "slot": "auto", "vazio": false, "criadoEm": "2026-12-05T22:31:00-03:00", "miniatura": "https://saves.arkyn/snes/c-4aaf35a1/auto.png?v=1796520660000", "tempoS": 4920 },
+    { "slot": 1, "vazio": false, "criadoEm": "2026-12-04T23:12:00-03:00", "miniatura": "https://saves.arkyn/snes/c-4aaf35a1/slot-01.png?v=1796437920000", "tempoS": 3210 },
+    { "slot": 2, "vazio": true },
+    { "slot": 3, "vazio": true },
+    { "slot": 4, "vazio": true },
+    { "slot": 5, "vazio": true },
+    { "slot": 6, "vazio": true },
+    { "slot": 7, "vazio": true },
+    { "slot": 8, "vazio": true },
+    { "slot": 9, "vazio": true },
+    { "slot": 10, "vazio": true }
+  ],
+  "velocidade": 4
+}

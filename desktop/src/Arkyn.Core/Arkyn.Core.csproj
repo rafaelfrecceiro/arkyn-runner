@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Domínio puro: net10.0, sem nenhuma dependência de Windows (o teste de Core confere). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Arkyn.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Arkyn.Core.Tests" />
+  </ItemGroup>
+  <ItemGroup Label="Catalogo">
+    <!-- Dado de fábrica (tecnico.md §6.3): recurso Arkyn.Core.Catalogo.sistemas.json. -->
+    <EmbeddedResource Include="Catalogo\sistemas.json" LogicalName="Arkyn.Core.Catalogo.sistemas.json" />
+  </ItemGroup>
+  <ItemGroup Label="Identificacao">
+    <!-- Gerado pela ferramenta ferramentas/Arkyn.Dats a partir dos DATs do libretro-database (commit fixado). -->
+    <EmbeddedResource Include="Identificacao\identificacao.db" LogicalName="Arkyn.Core.Identificacao.identificacao.db" Condition="Exists('Identificacao\identificacao.db')" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="System.IO.Hashing" />
+  </ItemGroup>
+  <ItemGroup Label="Rewind">
+    <!-- Anel de rewind (T-074, tecnico.md §6.4): LZ4 gerenciado, sem Windows; o Runner recebe pela referência ao Core. -->
+    <PackageReference Include="K4os.Compression.LZ4" />
+  </ItemGroup>
+</Project>

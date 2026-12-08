@@ -1,0 +1,55 @@
+{
+  "repositorio": "libretro/libretro-database",
+  "commit": "349eee8f742f3990570f210b2f15da7614acab88",
+  "dats": [
+    {
+      "nome": "Nintendo - Nintendo Entertainment System",
+      "caminho": "metadat/no-intro/Nintendo - Nintendo Entertainment System.dat",
+      "sha256": "acfd36bc7805cd453a50ebcf92c9b19c8090fc2180bcbc0f414c11df26fce25e",
+      "indice": "crc",
+      "ignorarExtensoes": [".nes"]
+    },
+    {
+      "nome": "Nintendo - Super Nintendo Entertainment System",
+      "caminho": "metadat/no-intro/Nintendo - Super Nintendo Entertainment System.dat",
+      "sha256": "c46a41df05343c66c0a4d40cb13570ea9806a8539318667656fcbc835ae1c568",
+      "indice": "crc"
+    },
+    {
+      "nome": "Sega - Mega Drive - Genesis",
+      "caminho": "metadat/no-intro/Sega - Mega Drive - Genesis.dat",
+      "sha256": "00498033b0c67ba056861065020c0e6a139d46ef583e32b6d1f0ff949e692510",
+      "indice": "crc"
+    },
+    {
+      "nome": "Sega - Master System - Mark III",
+      "caminho": "metadat/no-intro/Sega - Master System - Mark III.dat",
+      "sha256": "bfb004f90ce3b949a44d5750e8c7aac693b20982551d98d7f45758c3d7a4e71a",
+      "indice": "crc"
+    },
+    {
+      "nome": "Nintendo - Game Boy",
+      "caminho": "metadat/no-intro/Nintendo - Game Boy.dat",
+      "sha256": "521bba4ab57c5beeb0f4d836c95235163d0651b1483dfd9e1814f19e2ea44118",
+      "indice": "crc"
+    },
+    {
+      "nome": "Nintendo - Game Boy Color",
+      "caminho": "metadat/no-intro/Nintendo - Game Boy Color.dat",
+      "sha256": "b035e7daa626e392f6147b3765ca748c48ce8b5f32873768a8fdd3d331073b36",
+      "indice": "crc"
+    },
+    {
+      "nome": "Nintendo - Game Boy Advance",
+      "caminho": "metadat/no-intro/Nintendo - Game Boy Advance.dat",
+      "sha256": "6b54ff4f66f3ffdca0dd0dd4fc2bb855e016faf2dd58a5017db20c7b30171b06",
+      "indice": "crc"
+    },
+    {
+      "nome": "Sony - PlayStation",
+      "caminho": "metadat/redump/Sony - PlayStation.dat",
+      "sha256": "cd09844311bff3cb3b8ced83548a48ac0d878b383b393415a55485845a89a87c",
+      "indice": "serial"
+    }
+  ]
+}
