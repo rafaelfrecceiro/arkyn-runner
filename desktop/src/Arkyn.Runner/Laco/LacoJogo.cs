@@ -94,6 +94,15 @@ internal sealed record OpcoesJogo(
     /// <summary>Opções do núcleo (<c>nucleo.opcoes</c> do pedido, §6.3).</summary>
     public IReadOnlyDictionary<string, string>? OpcoesNucleo { get; init; }
 
+    /// <summary>(v21, T-177) O sistema do pedido: os botões do núcleo na cola (<see cref="Hud.ColaSistema"/>). Nulo nos spikes.</summary>
+    public SistemaId? Sistema { get; init; }
+
+    /// <summary>(v21, T-176) <c>nucleo.salvos</c> do pedido: com ele, o núcleo recebe <see cref="PastaSessaoSalvos"/>.</summary>
+    public IReadOnlyList<Arkyn.Core.Catalogo.SalvoNucleo>? SalvosNucleo { get; init; }
+
+    /// <summary>(v21, T-176) O diretório de save da sessão (<c>tmp\sessao-&lt;n&gt;\saves</c>); só vale com <see cref="SalvosNucleo"/>.</summary>
+    public string? PastaSessaoSalvos { get; init; }
+
     /// <summary><c>&lt;saves&gt;\&lt;chave&gt;.srm</c>; nulo = sem <c>.srm</c>.</summary>
     public string? ArquivoSrm { get; init; }
 
@@ -169,7 +178,10 @@ internal static unsafe class LacoJogo
         {
             // Núcleo e jogo antes da janela (T-019): núcleo ausente ou ROM ruim sai com o código certo sem piscar a
             // tela cheia. A frequência vem da tela principal, onde a janela abre.
-            using var nucleo = Nucleo.Carregar(o.Nucleo, new ConfigNucleo(o.PastaSistema, o.PastaSaves, o.OpcoesNucleo, HzTela: HzTelaPrincipal(), o.Dispositivo));
+            // v21 (T-176): declarado antes do núcleo, é descartado depois do retro_unload_game (devolve o bram.brm).
+            using var salvos = SalvosSessao.Criar(o.SalvosNucleo, o.PastaSaves, o.PastaSessaoSalvos);
+            using var nucleo = Nucleo.Carregar(o.Nucleo, new ConfigNucleo(o.PastaSistema, salvos?.Pasta ?? o.PastaSaves, o.OpcoesNucleo, HzTela: HzTelaPrincipal(), o.Dispositivo));
+            nucleo.AntesDoLoad = salvos is null ? null : salvos.AntesDoLoad;
             if (!nucleo.CarregarJogo(o.Rom, o.PastaTmp))
             {
                 Log.Erro("O núcleo recusou o jogo (retro_load_game falso).");
@@ -229,7 +241,7 @@ internal static unsafe class LacoJogo
             hud.Avisos = avisos;
             // T-104: a cola de atalhos no HUD, com os controles do pedido e o que o sistema tem (RN-01).
             hud.Cola = new ConfigCola(o.Controles ?? RegrasControles.Padrao,
-                new RecursosCola(o.Rewind, o.Velocidades ?? [o.Velocidade], o.Slots?.Quantidade ?? 0));
+                new RecursosCola(o.Rewind, o.Velocidades ?? [o.Velocidade], o.Slots?.Quantidade ?? 0, ColaSistema.Itens(o.Sistema)));
             var vitrineCola = o.VitrineCola ? new VitrineCola(hud.Origem) : null;
             vitrineCola?.Comecar();
             var colaDesde = -1.0; // relógio do laço na entrada no jogo (a vitrine conta daí)

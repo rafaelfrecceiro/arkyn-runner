@@ -130,9 +130,20 @@ public sealed class IndiceIdentificacao : IDisposable
             """,
             ("$crc", (long)crc32), ("$sistema", Texto(sistema)));
 
-    /// <summary>Jogo de PS1 pelo serial, em qualquer forma (<c>SLUS-00594</c>, <c>SLUS_005.94;1</c>).</summary>
-    public ItemDat? PorSerial(string serial) =>
-        Normalizacao.ChaveSerial(serial) is { } chave
+    /// <summary>(v21, T-175) Prefixo das chaves do Sega CD na tabela <c>serial</c>: as formas dele não se misturam às do PS1.</summary>
+    public const string PrefixoSerialSegaCd = "SCD:";
+
+    /// <summary>A chave da tabela <c>serial</c> para o sistema: a do PS1 (<see cref="Normalizacao.ChaveSerial"/>) ou, no
+    /// Sega CD, <see cref="PrefixoSerialSegaCd"/> + <see cref="CabecalhoSegaCd.ChaveSerial"/>. Null se não é serial.</summary>
+    public static string? ChaveSerialIndice(SistemaId sistema, string? serial) =>
+        sistema == SistemaId.Segacd
+            ? CabecalhoSegaCd.ChaveSerial(serial) is { } segaCd ? PrefixoSerialSegaCd + segaCd : null
+            : Normalizacao.ChaveSerial(serial);
+
+    /// <summary>Jogo de disco pelo serial, em qualquer forma: PS1 (<c>SLUS-00594</c>, <c>SLUS_005.94;1</c>) ou, com
+    /// <paramref name="sistema"/> Sega CD, o do cabeçalho ou do DAT (<c>GM T-93175 -00</c>, <c>T-93175</c>).</summary>
+    public ItemDat? PorSerial(string serial, SistemaId sistema = SistemaId.Ps1) =>
+        ChaveSerialIndice(sistema, serial) is { } chave
             ? Um($"""
                 SELECT {Colunas}
                 JOIN serial s ON s.jogo = j.id

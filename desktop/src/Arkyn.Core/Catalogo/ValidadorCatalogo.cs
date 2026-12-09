@@ -109,6 +109,8 @@ public static partial class ValidadorCatalogo
         {
             p.Add($"bios {b.Key} repetida.");
         }
+        ValidarBiosV21(s, p);
+        ValidarSalvos(n, p);
 
         ValidarRecursos(s, p);
 
@@ -122,6 +124,73 @@ public static partial class ValidadorCatalogo
         if (s.ScreenscraperId <= 0) { p.Add("screenscraperId deveria ser positivo."); }
         if (string.IsNullOrWhiteSpace(s.ThumbnailsNome)) { p.Add("thumbnailsNome vazio."); }
         if (s.Dats.Count == 0 || s.Dats.Any(string.IsNullOrWhiteSpace)) { p.Add("dats vazio."); }
+    }
+
+    /// <summary>
+    /// (v21, §6.3) <c>regiao</c> é U, E ou J, sem repetir; com região, a obrigatória é só a U (as outras são exigidas
+    /// pelo Shell conforme o jogo). <c>opcaoSemArquivo</c> só em BIOS opcional, com chave e valor preenchidos.
+    /// </summary>
+    private static void ValidarBiosV21(SistemaCatalogo s, List<string> p)
+    {
+        foreach (var b in s.Bios)
+        {
+            if (b.Regiao is { } regiao && !BiosCatalogo.Regioes.Contains(regiao))
+            {
+                p.Add($"bios {b.Arquivo}: regiao \"{regiao}\" deveria ser U, E ou J.");
+            }
+            if (b.Regiao is not null && b.Obrigatoria != (b.Regiao == "U"))
+            {
+                p.Add($"bios {b.Arquivo}: com região, só a U é obrigatória (as outras o Shell exige pelo jogo).");
+            }
+            if (b.OpcaoSemArquivo is { } opcoes)
+            {
+                if (b.Obrigatoria)
+                {
+                    p.Add($"bios {b.Arquivo}: opcaoSemArquivo só vale em BIOS opcional.");
+                }
+                if (opcoes.Count == 0 || opcoes.Any(o => !OpcaoNucleo().IsMatch(o.Key) || string.IsNullOrWhiteSpace(o.Value)))
+                {
+                    p.Add($"bios {b.Arquivo}: opcaoSemArquivo precisa de opções do núcleo com nome e valor.");
+                }
+            }
+        }
+        foreach (var g in s.Bios.Where(b => b.Regiao is not null).GroupBy(b => b.Regiao).Where(g => g.Count() > 1))
+        {
+            p.Add($"bios: região {g.Key} repetida.");
+        }
+        if (s.Bios.Any(b => b.Regiao is not null) && !s.Bios.Any(b => b.Regiao == "U"))
+        {
+            p.Add("bios por região sem a U (a dos jogos sem região).");
+        }
+    }
+
+    /// <summary>(v21, §6.3) <c>nucleo.salvos</c>: padrão com um <c>*</c> e extensão; nome estável que não colide com os saves do Arkyn.</summary>
+    private static void ValidarSalvos(NucleoCatalogo n, List<string> p)
+    {
+        if (n.Salvos is not { } salvos)
+        {
+            return;
+        }
+        if (salvos.Count == 0)
+        {
+            p.Add("nucleo.salvos vazio (sem arquivos, omita o campo).");
+        }
+        foreach (var salvo in salvos)
+        {
+            if (!PadraoSalvo().IsMatch(salvo.Padrao))
+            {
+                p.Add($"nucleo.salvos: padrao \"{salvo.Padrao}\" deveria ser *.<extensão>.");
+            }
+            if (!NomeSalvo().IsMatch(salvo.Nome) || salvo.Nome.StartsWith("auto.", StringComparison.OrdinalIgnoreCase)
+                || salvo.Nome.StartsWith("slot-", StringComparison.OrdinalIgnoreCase) || salvo.Nome.EndsWith(".srm", StringComparison.OrdinalIgnoreCase))
+            {
+                p.Add($"nucleo.salvos: nome \"{salvo.Nome}\" inválido ou igual a um save do Arkyn (auto.*, slot-*, *.srm).");
+            }
+        }
+        foreach (var g in salvos.GroupBy(x => x.Nome, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+        {
+            p.Add($"nucleo.salvos: nome {g.Key} repetido.");
+        }
     }
 
     /// <summary>v8: URL absoluta, só HTTPS, com host e sem usuário/senha (igual ao <c>UrlHttps</c> do Zod da UI).</summary>
@@ -177,4 +246,13 @@ public static partial class ValidadorCatalogo
 
     [GeneratedRegex(@"^[A-Za-z0-9_.-]{1,64}$")]
     private static partial Regex ArquivoBios();
+
+    [GeneratedRegex(@"^[a-z0-9_]{1,64}$")]
+    private static partial Regex OpcaoNucleo();
+
+    [GeneratedRegex(@"^\*\.[a-z0-9]{1,5}$")]
+    private static partial Regex PadraoSalvo();
+
+    [GeneratedRegex(@"^[a-z0-9_-]{1,32}\.[a-z0-9]{1,5}$")]
+    private static partial Regex NomeSalvo();
 }

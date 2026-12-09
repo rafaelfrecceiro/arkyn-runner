@@ -77,7 +77,8 @@ public sealed record TagsR(IReadOnlyList<Tag> Tags);
 
 public sealed record JogoTagsP(long Id, IReadOnlyList<long> Tags);
 
-public sealed record ContasEstadoR(Conta Screenscraper, Conta Retroachievements);
+/// <summary>v11: + <c>ServidorBios</c> (sempre <c>disponivel</c>).</summary>
+public sealed record ContasEstadoR(Conta Screenscraper, Conta Retroachievements, Conta ServidorBios);
 
 public sealed record ContasConectarP(Servico Servico, string Usuario, string Senha);
 
@@ -164,6 +165,28 @@ public enum EscolhaConflitos { ManterLocal, UsarCopia }
 
 /// <summary>v9: <c>backup.restaurar</c> (faz a cópia <c>antes-de-restaurar</c>, grava o pedido, responde e reinicia).</summary>
 public sealed record BackupRestaurarP(string Id, EscolhaConflitos Conflitos);
+
+/// <summary>
+/// v11 (ADR-023): baixa do servidor do dono as BIOS que faltam; lista vazia = os sistemas com jogo não ausente. O
+/// resultado vem no <c>bios.fim</c>.
+/// </summary>
+public sealed record BiosBaixarP(IReadOnlyList<SistemaId> Sistemas);
+
+/// <summary>v11 (§4.8): <c>sync.estado</c>. <c>Ligado</c> = há pasta; <c>Pendentes</c> = jogos esperando envio.</summary>
+public sealed record SyncEstadoR(bool Ligado, string? Pasta, string Aparelho, int Pendentes, DateTimeOffset? UltimoEnvio, Erro? UltimoErro);
+
+/// <summary>v11: o lado do conflito que continua (<c>este</c> = o deste aparelho; <c>outro</c> = o da nuvem).</summary>
+[JsonConverter(typeof(EnumCamel<LadoSync>))]
+public enum LadoSync { Este, Outro }
+
+/// <summary>v11: <c>sync.resolver</c> (<c>Id</c> do jogo); sem <c>r</c>. A UI chama o <c>jogo.abrir</c> de novo.</summary>
+public sealed record SyncResolverP(long Id, LadoSync Usar);
+
+/// <summary>
+/// (v11, adendo 1, T-186) <c>sync.pular</c> (<c>Id</c> do jogo); sem <c>r</c> e sem erros: para a espera do puxar daquele
+/// jogo como se o teto de 10 s estourasse (o B "Jogar com o save deste PC").
+/// </summary>
+public sealed record SyncPularP(long Id);
 
 /// <summary>Nível do <c>log.ui</c> (v2): Information, Warning e Error no log do Shell.</summary>
 [JsonConverter(typeof(EnumCamel<NivelLogUi>))]

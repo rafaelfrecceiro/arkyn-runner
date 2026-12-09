@@ -59,6 +59,17 @@ public sealed record SistemaCatalogo(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RewindCatalogo? Rewind = null)
 {
     public bool ExigeBios => Bios.Any(b => b.Obrigatoria);
+
+    /// <summary>
+    /// (v21, T-176) As BIOS que um jogo da <paramref name="regiaoJogo"/> (a região do DAT, <c>jogo.regiao</c>) precisa para
+    /// abrir: as obrigatórias sem <c>regiao</c> e, entre as com <c>regiao</c>, só a da região do jogo
+    /// (<see cref="BiosCatalogo.RegiaoDoJogo"/>), obrigatória ou não no catálogo. Sistema sem BIOS por região = as obrigatórias.
+    /// </summary>
+    public IEnumerable<BiosCatalogo> BiosExigidas(string? regiaoJogo)
+    {
+        var regiao = BiosCatalogo.RegiaoDoJogo(regiaoJogo);
+        return Bios.Where(b => b.Regiao is null ? b.Obrigatoria : b.Regiao == regiao);
+    }
 }
 
 /// <param name="Versao">Texto de <c>retro_get_system_info().library_version</c>; vai para o <c>slot.json</c>.</param>
@@ -78,10 +89,56 @@ public sealed record NucleoCatalogo(
     string Url,
     string Sha256,
     IReadOnlyDictionary<string, string> Opcoes,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Provisorio = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Provisorio = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SalvoNucleo>? Salvos = null);
+
+/// <summary>
+/// (v21, §6.3, ADR-025) Um arquivo de save que o próprio núcleo grava no diretório de save, fora do SAVE_RAM (no Sega CD,
+/// a RAM de backup do CD num <c>.brm</c>). O Runner entrega ao núcleo um diretório da sessão e guarda o arquivo com o
+/// <see cref="Nome"/> estável na pasta do jogo, que entra no grupo do SRAM no backup e no sync (§4.8).
+/// </summary>
+/// <param name="Padrao">O que o núcleo grava, com um só <c>*</c> no lugar do nome da ROM (<c>*.brm</c>).</param>
+/// <param name="Nome">O nome estável na pasta do jogo (<c>bram.brm</c>), independente do nome do arquivo da ROM.</param>
+public sealed record SalvoNucleo(string Padrao, string Nome);
 
 /// <param name="Md5">MD5 aceitos (hexadecimal minúsculo); a BIOS só conta como presente se bater com um deles (RN-06).</param>
-public sealed record BiosCatalogo(string Arquivo, IReadOnlyList<string> Md5, bool Obrigatoria);
+/// <param name="Regiao">(v21) <c>U</c>, <c>E</c> ou <c>J</c>: a BIOS vale para os jogos dessa região (pela região do DAT;
+/// Europe/Australia → E, Japan/Asia → J, o resto → U). Ausente = vale para todos.</param>
+/// <param name="OpcaoSemArquivo">(v21) Opções do núcleo que o Shell põe no pedido quando esta BIOS <b>não</b> está
+/// presente (no 5200, <c>a5200_bios = internal</c>). Só em BIOS opcional.</param>
+public sealed record BiosCatalogo(
+    string Arquivo,
+    IReadOnlyList<string> Md5,
+    bool Obrigatoria,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Regiao = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? OpcaoSemArquivo = null)
+{
+    /// <summary>As regiões de BIOS que o catálogo conhece (§6.3 v21).</summary>
+    public static readonly IReadOnlyList<string> Regioes = ["U", "E", "J"];
+
+    private static readonly string[] Americas = ["usa", "world", "brazil", "canada"];
+    private static readonly string[] Europa = ["europe", "australia", "france", "germany", "spain", "italy", "uk", "netherlands", "sweden", "scandinavia"];
+    private static readonly string[] Asia = ["japan", "asia", "korea", "taiwan", "hong kong", "china"];
+
+    /// <summary>
+    /// (v21, §6.3) A região da BIOS para a região do DAT (<c>USA</c>, <c>Europe</c>, <c>Japan, Korea</c>, <c>USA / Europe</c>):
+    /// <c>E</c> para Europe/Australia, <c>J</c> para Japan/Asia e <c>U</c> no resto (sem região também). Com mais de uma,
+    /// a americana vence a europeia, que vence a japonesa (um disco <c>USA, Europe</c> pede a <c>U</c>).
+    /// </summary>
+    public static string RegiaoDoJogo(string? regiaoDat)
+    {
+        if (string.IsNullOrWhiteSpace(regiaoDat))
+        {
+            return "U";
+        }
+        var partes = regiaoDat.Split([',', '/', '+', '&'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(p => p.ToLowerInvariant()).ToList();
+        return partes.Any(Americas.Contains) ? "U"
+            : partes.Any(Europa.Contains) ? "E"
+            : partes.Any(Asia.Contains) ? "J"
+            : "U";
+    }
+}
 
 /// <summary>(v20, contrato v10, T-159; DU-37a) O controle emulado na porta 1 (§6.3).</summary>
 /// <param name="Analogico">O controle emulado tem analógico: falso nos cartuchos (o Runner faz do analógico esquerdo um

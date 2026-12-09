@@ -96,3 +96,38 @@ public sealed record BackupFim(
         }
     }
 }
+
+/// <summary>
+/// v11 (ADR-023): fim do <c>bios.baixar</c> (ou do download no boot, na varredura e no <c>jogo.abrir</c>). <c>Sistemas</c>
+/// = os tocados, com o <c>bios</c> atualizado; <c>Erro</c> só quando algo falhou.
+/// </summary>
+public sealed record BiosFim(
+    IReadOnlyList<Sistema> Sistemas,
+    int Baixadas,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Erro? Erro = null);
+
+/// <summary>v11 (§4.8): fase do puxar durante o <c>jogo.abrir</c>.</summary>
+[JsonConverter(typeof(EnumCamel<FaseSync>))]
+public enum FaseSync { Buscando, Chegando, Aplicando }
+
+/// <summary>
+/// v11: <c>sync.progresso</c> (só durante o <c>jogo.abrir</c>). (v11, adendo 1, T-186) <c>Aparelho</c> = o nome do aparelho
+/// de onde vem o save (<c>aparelho.nome</c> do manifesto trazido; com mais de um, o da maior revisão), no <c>chegando</c> e
+/// no <c>aplicando</c>; falta no <c>buscando</c>.
+/// </summary>
+public sealed record SyncProgresso(
+    long Id,
+    FaseSync Fase,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Aparelho = null);
+
+/// <summary>
+/// v11: <c>sync.status</c> (depois de cada envio ou falha). (v11, adendo 1, T-186) <c>Jogo</c> = o jogo de que o evento fala
+/// (envio ao sair, espera estourada ou pulada no puxar); falta quando o evento é de vários jogos.
+/// </summary>
+public sealed record SyncStatus(
+    int Pendentes,
+    Erro? UltimoErro,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JogoSyncStatus? Jogo = null);
+
+/// <summary>(v11, adendo 1) O jogo do <c>sync.status</c>.</summary>
+public sealed record JogoSyncStatus(long Id, string Nome);

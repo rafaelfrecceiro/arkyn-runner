@@ -102,6 +102,12 @@ internal sealed unsafe class Nucleo : IDisposable
     /// <summary>O caminho que o núcleo recebeu no <c>retro_load_game</c> (o <c>.m3u</c> dos discos; o extraído, se veio num zip).</summary>
     public string CaminhoJogo => _rom?.Caminho ?? "";
 
+    /// <summary>
+    /// (v21, T-176) Chamado com o caminho que o núcleo vai receber, logo antes do <c>retro_load_game</c>: é a hora de pôr no
+    /// diretório de save os arquivos que o núcleo lê no load (<see cref="Saves.SalvosSessao"/>).
+    /// </summary>
+    public Action<string>? AntesDoLoad { get; set; }
+
     /// <summary>Último quadro, compactado (pitch = largura × bytes por pixel).</summary>
     public ReadOnlySpan<byte> Quadro => _quadro.AsSpan(0, LarguraQuadro * AlturaQuadro * BytesPorPixel);
     public int LarguraQuadro { get; private set; }
@@ -219,6 +225,7 @@ internal sealed unsafe class Nucleo : IDisposable
         {
             _setControllerPortDevice(0, antes.Id);
         }
+        AntesDoLoad?.Invoke(_rom.Caminho);
         if (_loadGame(&info) == 0)
         {
             return false;

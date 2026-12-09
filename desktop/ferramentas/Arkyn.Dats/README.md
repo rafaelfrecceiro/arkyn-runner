@@ -8,8 +8,8 @@ Gera o índice de identificação offline (`src/Arkyn.Core/Identificacao/identif
 |---|---|
 | Repositório | `libretro/libretro-database` (GitHub oficial) |
 | Commit | `349eee8f742f3990570f210b2f15da7614acab88` (2026-12-05) |
-| DATs | No-Intro: NES, SNES, Mega Drive, Master System, Game Boy, Game Boy Color e GBA (`metadat/no-intro/`); Redump: PlayStation (`metadat/redump/`) |
-| Metadados (T-110) | cartuchos: `metadat/genre/`, `releaseyear/`, `developer/` e `maxusers/` de cada sistema; PS1: `metadat/Sony - PlayStation.dat` (psxdatacenter) |
+| DATs | No-Intro: NES, SNES, Mega Drive, Master System, Game Boy, Game Boy Color, GBA e, desde a T-174, Game Gear, Atari 2600 e Atari 5200 (`metadat/no-intro/`); Redump: PlayStation e Sega CD (`metadat/redump/`, com serial) |
+| Metadados (T-110) | cartuchos: `metadat/genre/`, `releaseyear/`, `developer/` e `maxusers/` de cada sistema; PS1: `metadat/Sony - PlayStation.dat` (psxdatacenter); o Sega CD não tem `metadat` nesse commit |
 
 O commit e o SHA-256 de cada DAT (e de cada `metadat`, no campo `metadados` do DAT) ficam em `dats.json`. A ferramenta baixa de `raw.githubusercontent.com/<repo>/<commit>/<caminho>` e recusa um arquivo cujo SHA-256 não bata. Qual DAT vai para qual sistema vem do campo `dats` do `sistemas.json` (Core); os dois precisam listar os mesmos DATs.
 
@@ -34,6 +34,7 @@ dotnet run --project ferramentas/Arkyn.Dats
 
 - **Cartuchos (No-Intro):** `crc32 + tamanho` de cada rom → nome do DAT e região. O CRC é o do conteúdo **sem cabeçalho**: no NES vale a rom `.unh` do DAT e a `.nes` (com os 16 bytes do iNES) é ignorada (`ignorarExtensoes`); no SNES o DAT já é sem o cabeçalho de copiadora.
 - **PS1 (Redump):** serial normalizado (`SLUS00594`) → jogo. Variantes do DAT (`SLUS-00594-0`, `SLUS-01297GH`) cedem ao serial puro. O CRC das trilhas não entra.
+- **Sega CD (Redump, v21, T-175):** serial pela chave do `CabecalhoSegaCd` (`T-93175`, `T-93175-01` e o `GM T-93175 -00` do cabeçalho dão `T93175`; `MK-4407` e `4407` dão `4407`), guardado com o prefixo `SCD:` para não se misturar aos do PS1.
 - **Nome:** chave do nome completo (`Super Mario World (USA)`) e do título (`Super Mario World`, com a região preferida: World, USA, Europe, Brazil, sem Beta/Proto/Rev), para a varredura identificar pelo nome do arquivo quando não houver hash nem serial (ex.: `.chd`).
 - **Metadados (T-110, esquema 2):** ano, gênero, desenvolvedora e jogadores no `jogo`. Cartuchos juntam pelo CRC32 de qualquer rom do jogo (o `metadat` do NES usa o do `.nes`); o PS1, pelo serial (jogadores no `users`; a `description` não entra). O gênero entra **já normalizado** pela `Core/Identificacao/Generos.cs` (um dos 20 da lista, ou nada); a desenvolvedora fica numa tabela à parte, sem as interrogações da fonte ("Sega ???" → "Sega"). O `meta.generos_desconhecidos` guarda os rótulos fora do mapa (`{"Demo":5}` hoje): rótulo novo com 20 entradas ou mais reprova o teste e entra no mapa da `Generos` (nunca vira gênero novo).
 - As regras de normalização ficam em `Core/Identificacao/Normalizacao.cs` e `Generos.cs`. Mudou uma regra, regenere o índice.

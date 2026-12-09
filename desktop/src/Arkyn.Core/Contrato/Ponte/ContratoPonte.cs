@@ -51,6 +51,10 @@ public static class ContratoPonte
         ["backup.listar"] = new(V, typeof(BackupListarR)),
         ["backup.comparar"] = new(typeof(BackupIdP), typeof(BackupCompararR)),
         ["backup.restaurar"] = new(typeof(BackupRestaurarP), V),
+        ["bios.baixar"] = new(typeof(BiosBaixarP), typeof(IniciadaR)), // v11 (ADR-023)
+        ["sync.estado"] = new(V, typeof(SyncEstadoR)), // v11 (§4.8, ADR-024)
+        ["sync.resolver"] = new(typeof(SyncResolverP), V),
+        ["sync.pular"] = new(typeof(SyncPularP), V), // v11, adendo 1 (T-186)
         ["config.ler"] = new(V, typeof(Config)),
         ["config.gravar"] = new(typeof(ConfigParcial), typeof(Config)),
         ["controles.capturar"] = new(V, typeof(ControlesCapturarR)), // v6: sem p
@@ -75,5 +79,8 @@ public static class ContratoPonte
         ["atualizacao.progresso"] = typeof(AtualizacaoProgresso),
         ["backup.progresso"] = typeof(BackupProgresso), // v9 (§4.6)
         ["backup.fim"] = typeof(BackupFim),
+        ["bios.fim"] = typeof(BiosFim), // v11 (ADR-023)
+        ["sync.progresso"] = typeof(SyncProgresso), // v11 (§4.8)
+        ["sync.status"] = typeof(SyncStatus),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 }

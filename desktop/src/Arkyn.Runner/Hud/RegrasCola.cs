@@ -12,13 +12,17 @@ internal enum OrigemEntrada { Controle, Teclado }
 /// O que o sistema tem (RN-01, <c>recursos</c> do pedido): sem rewind, sem velocidade acima de 1× ou sem slots, a função
 /// some da cola.
 /// </summary>
-internal sealed record RecursosCola(bool Rewind, IReadOnlyList<int> Velocidades, int Slots)
+/// <param name="DoSistema">(v21, T-177) Os botões do núcleo que a cola explica (<see cref="ColaSistema"/>), só com o controle.</param>
+internal sealed record RecursosCola(bool Rewind, IReadOnlyList<int> Velocidades, int Slots, IReadOnlyList<ItemCola>? DoSistema = null)
 {
     public bool Acelera => Velocidades.Any(v => v > 1);
 }
 
-/// <summary>Um item da cola: a função, o nome curto ("Rebobinar", "Acelerar 4×") e o atalho escolhido para a origem.</summary>
-internal sealed record ItemCola(FuncaoControle Funcao, string Rotulo, IReadOnlyList<EntradaAtalho> Atalho);
+/// <summary>
+/// Um item da cola: a função, o nome curto ("Rebobinar", "Acelerar 4×") e o atalho escolhido para a origem. (v21) Sem
+/// função, é um botão do núcleo do sistema (<see cref="ColaSistema"/>: "Teclado do 5200", "Reset").
+/// </summary>
+internal sealed record ItemCola(FuncaoControle? Funcao, string Rotulo, IReadOnlyList<EntradaAtalho> Atalho);
 
 /// <summary>Combos seguidos com o mesmo 1º botão viram um grupo com o modificador escrito uma vez; o resto fica solto (<c>Mod</c> nulo).</summary>
 internal sealed record GrupoCola(EntradaAtalho? Mod, IReadOnlyList<ItemCola> Itens);
@@ -116,11 +120,13 @@ internal static class RegrasCola
     /// <summary>Itens da cola: função sem atalho da origem some, e o que o sistema não tem também. "Acelerar" sem o N em 1×.</summary>
     public static IReadOnlyList<ItemCola> Itens(Controles controles, OrigemEntrada origem, int velocidade, RecursosCola recursos)
     {
+        // v21 (T-177, B-093): com as teclas do console na cola, Salvar e Carregar saem (ficam no painel).
+        var doSistema = origem == OrigemEntrada.Controle && recursos.DoSistema is { Count: > 0 } d ? d : null;
         bool Vale(FuncaoControle f) => f switch
         {
             FuncaoControle.Rewind => recursos.Rewind,
             FuncaoControle.Acelerar => recursos.Acelera,
-            FuncaoControle.SalvarRapido or FuncaoControle.CarregarRapido => recursos.Slots > 0,
+            FuncaoControle.SalvarRapido or FuncaoControle.CarregarRapido => recursos.Slots > 0 && doSistema is null,
             _ => true,
         };
         var itens = new List<ItemCola>();
@@ -134,6 +140,11 @@ internal static class RegrasCola
                 ? string.Create(CultureInfo.InvariantCulture, $"Acelerar {velocidade}×")
                 : curto;
             itens.Add(new ItemCola(funcao, rotulo, atalho));
+        }
+        if (doSistema is not null)
+        {
+            // B-093 (design.md v1.12): num bloco próprio depois do divisor, para o bloco de fábrica ficar inteiro.
+            itens.AddRange(doSistema.Take(ColaSistema.Maximo));
         }
         return itens;
     }
@@ -159,8 +170,9 @@ internal static class RegrasCola
 
     /// <summary>
     /// Posiciona as peças (especificação §3). Tudo multiplica por <paramref name="k"/> (altura da saída ÷ 1080); glifos
-    /// e "+" ficam no pixel inteiro, rótulos podem ficar no subpixel. Passou de 1240 × k, saem itens do fim (o 1º
-    /// nunca sai). Sem itens, a montagem é vazia (a cola não aparece).
+    /// e "+" ficam no pixel inteiro, rótulos podem ficar no subpixel. Passou de 1240 × k, saem funções do fim (Carregar,
+    /// Salvar, Acelerar, Rebobinar); o 1º (o Painel) e as teclas do sistema (B-093) nunca saem. Sem itens, a montagem é
+    /// vazia (a cola não aparece).
     /// </summary>
     public static MontagemCola Montar(IReadOnlyList<ItemCola> itens, MedirTexto medir, float k = 1)
     {
@@ -168,18 +180,20 @@ internal static class RegrasCola
         {
             return MontagemCola.Vazia;
         }
-        var n = itens.Count;
-        var m = Tentar(itens, n, medir, k);
-        while (m.Largura > MedidasCola.LarguraMax * k && n > 1)
+        var visiveis = itens.ToList();
+        var m = Tentar(visiveis, medir, k);
+        while (m.Largura > MedidasCola.LarguraMax * k
+            && visiveis.FindLastIndex(i => i.Funcao is not null) is var ultima and > 0)
         {
-            m = Tentar(itens, --n, medir, k);
+            visiveis.RemoveAt(ultima);
+            m = Tentar(visiveis, medir, k);
         }
         return m;
     }
 
-    private static MontagemCola Tentar(IReadOnlyList<ItemCola> itens, int n, MedirTexto medir, float k)
+    private static MontagemCola Tentar(IReadOnlyList<ItemCola> itens, MedirTexto medir, float k)
     {
-        var grupos = Grupos(itens.Take(n));
+        var grupos = Grupos(itens);
         var pecas = new List<PecaCola>();
         var altura = MathF.Round(MedidasCola.Altura * k);
         var alturaGlifo = MathF.Round(MedidasCola.Glifo * k);
@@ -213,9 +227,12 @@ internal static class RegrasCola
             var g = grupos[gi];
             if (gi > 0)
             {
-                if (g.Itens.Count > 1 || grupos[gi - 1].Itens.Count > 1)
+                var antes = grupos[gi - 1];
+                var comecaSistema = g.Itens[0].Funcao is null && antes.Itens[^1].Funcao is not null; // B-093: bloco próprio
+                if (g.Itens.Count > 1 || antes.Itens.Count > 1 || comecaSistema)
                 {
-                    // Entre blocos, quando um dos lados tem 2 ou mais itens: divisor de 1×28 com 20 de cada lado.
+                    // Entre blocos, quando um dos lados tem 2 ou mais itens (ou começam as teclas do sistema): divisor de
+                    // 1×28 com 20 de cada lado.
                     x = MathF.Round(x + (MedidasCola.DivisorFolga * k));
                     var espessura = MathF.Max(1, MathF.Round(k));
                     var hd = MathF.Round(MedidasCola.DivisorAltura * k);
@@ -263,7 +280,7 @@ internal static class RegrasCola
                 PoeRotulo(it.Rotulo);
             }
         }
-        return new MontagemCola((int)MathF.Round(x + (MedidasCola.PadD * k)), (int)altura, pecas, n);
+        return new MontagemCola((int)MathF.Round(x + (MedidasCola.PadD * k)), (int)altura, pecas, itens.Count);
     }
 
     /// <summary>Largura do glifo em pixels inteiros (altura 48 × k): tecla = max(52, texto + 2 × 14).</summary>

@@ -10,8 +10,12 @@ namespace Arkyn.Core.Contrato.Ponte;
 // - parâmetro "= null" com JsonIgnore(WhenWritingNull) = campo opcional, omitido quando não há valor;
 // - inteiro é int/long (fracionário reprova); só atualizacao.progresso.porcento é double.
 
+/// <summary>
+/// v11 (DU-38): + <c>gg</c>, <c>segacd</c>, <c>a2600</c> e <c>a5200</c>. Os quatro entram no catálogo na 0.4.3 (T-174);
+/// até lá só existem no fio, e a UI e o Shell mostram só os sistemas que o catálogo tem.
+/// </summary>
 [JsonConverter(typeof(EnumCamel<SistemaId>))]
-public enum SistemaId { Nes, Snes, Md, Sms, Gb, Gba, Ps1 }
+public enum SistemaId { Nes, Snes, Md, Sms, Gb, Gba, Ps1, Gg, Segacd, A2600, A5200 }
 
 public sealed record Recursos(bool Rewind, IReadOnlyList<int> Velocidades, int Slots);
 
@@ -121,8 +125,9 @@ public sealed class ConversorNumeroSlot : JsonConverter<NumeroSlot>
 
 public sealed record Tag(long Id, string Nome, bool Pronta, int Total);
 
+/// <summary>v11 (ADR-023): + <c>servidorBios</c>, o servidor de BIOS do dono (Basic auth), sempre disponível.</summary>
 [JsonConverter(typeof(EnumCamel<Servico>))]
-public enum Servico { Screenscraper, Retroachievements }
+public enum Servico { Screenscraper, Retroachievements, ServidorBios }
 
 /// <summary><c>Disponivel</c> (v4): falso = este build não conecta o serviço (hoje, só o ScreenScraper sem a credencial de desenvolvedor).</summary>
 public sealed record Conta(bool Conectada, string? Usuario, bool Disponivel);
@@ -245,14 +250,24 @@ public enum Animacoes { Completas, Reduzidas }
 public sealed record ConfigBackup(string? Pasta, bool AoSairDoJogo, bool Diario, int Copias);
 
 /// <summary>
+/// v11 (§4.8, ADR-024): saves entre aparelhos. <c>Pasta</c> nula = desligado; <c>Aparelho</c> com 1 a 24 caracteres
+/// (padrão = nome do computador). Vai inteiro no <c>config.gravar</c> e vale na próxima abertura de jogo; o restaurar
+/// mantém o atual (§4.6, item 5). A validação é do <c>ServicoConfig</c>.
+/// </summary>
+public sealed record ConfigSync(string? Pasta, string Aparelho)
+{
+    public const int AparelhoMaximo = 24;
+}
+
+/// <summary>
 /// v9: sem o <c>vpsUrl</c> (A-06): o servidor fica só no <c>config.json</c> e no <c>ARKYN_VPS_URL</c>
-/// (<c>IConfigArkyn.VpsUrl</c>, fora da ponte); entram <c>Animacoes</c> e <c>Backup</c>.
+/// (<c>IConfigArkyn.VpsUrl</c>, fora da ponte); entram <c>Animacoes</c> e <c>Backup</c>. v11: <c>Sync</c>.
 /// </summary>
 public sealed record Config(
     int VolumeSons, int VolumeMusica, int VolumeJogos, bool SonsLigados, bool MusicaLigada, string PastaBios,
-    Animacoes Animacoes, ConfigBackup Backup, Controles Controles);
+    Animacoes Animacoes, ConfigBackup Backup, Controles Controles, ConfigSync Sync);
 
-/// <summary><c>Partial&lt;Config&gt;</c> só no primeiro nível: <c>Controles</c> e <c>Backup</c>, se vierem, vêm inteiros.</summary>
+/// <summary><c>Partial&lt;Config&gt;</c> só no primeiro nível: <c>Controles</c>, <c>Backup</c> e <c>Sync</c>, se vierem, vêm inteiros.</summary>
 public sealed record ConfigParcial(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? VolumeSons = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? VolumeMusica = null,
@@ -262,4 +277,50 @@ public sealed record ConfigParcial(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PastaBios = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Animacoes? Animacoes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConfigBackup? Backup = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Controles? Controles = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Controles? Controles = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConfigSync? Sync = null);
+
+/// <summary>
+/// v11 (§4.8): os grupos indivisíveis da sincronização, como saem no fio: <c>sram-auto</c> (o <c>.srm</c> e o auto-save
+/// juntos) e <c>slot-01</c> a <c>slot-10</c>.
+/// </summary>
+public static class GruposSync
+{
+    public const string SramAuto = "sram-auto";
+
+    /// <summary>Na ordem do contrato.</summary>
+    public static IReadOnlyList<string> Todos { get; } =
+        [SramAuto, .. Enumerable.Range(1, 10).Select(Slot)];
+
+    /// <summary><c>slot-01</c> a <c>slot-10</c>.</summary>
+    public static string Slot(int numero) =>
+        numero is >= 1 and <= 10
+            ? "slot-" + numero.ToString("D2", System.Globalization.CultureInfo.InvariantCulture)
+            : throw new ArgumentOutOfRangeException(nameof(numero));
+}
+
+/// <summary>
+/// v11: um lado do conflito. <c>Miniatura</c> = URL <c>tmp.arkyn</c> (PNG do auto ou do slot mais novo daquele lado),
+/// null sem imagem; <c>TempoS</c> nulo sem o dado; <c>Grupos</c> = os que estão em conflito (ao menos um, sem repetir).
+/// </summary>
+public sealed record VersaoSync(string Aparelho, DateTimeOffset GravadoEm, long? TempoS, string? Miniatura, IReadOnlyList<string> Grupos)
+    : IJsonOnDeserialized
+{
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if (Aparelho.Length == 0 || Miniatura is { Length: 0 } || TempoS is < 0)
+        {
+            throw new JsonException("VersaoSync fora do contrato.");
+        }
+        if (Grupos.Count == 0 || Grupos.Any(g => !GruposSync.Todos.Contains(g, StringComparer.Ordinal)) || Grupos.Distinct(StringComparer.Ordinal).Count() != Grupos.Count)
+        {
+            throw new JsonException("grupos: ao menos um, de 'sram-auto' e 'slot-01'…'slot-10', sem repetir.");
+        }
+    }
+}
+
+/// <summary>
+/// v11 (§4.8): o <c>detalhe</c> do <c>SAVE_EM_CONFLITO</c> no <c>jogo.abrir</c>. <c>Este</c> = o deste aparelho;
+/// <c>Outro</c> = o que veio da nuvem.
+/// </summary>
+public sealed record ConflitoSync(JogoConflito Jogo, VersaoSync Este, VersaoSync Outro);

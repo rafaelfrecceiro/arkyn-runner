@@ -104,7 +104,7 @@ internal static partial class GeradorIndice
                             }
                         }
                     }
-                    else if (Normalizacao.ChaveSerial(serialBruto) is { } chaveSerial)
+                    else if (IndiceIdentificacao.ChaveSerialIndice(dat.Sistema, serialBruto) is { } chaveSerial) // v21: Sega CD com prefixo
                     {
                         // Serial "puro" (SLUS-00594) ganha das variantes do DAT (SLUS-00594-0, SLUS-01297GH).
                         var rank = SerialPuro().IsMatch(serialBruto!) ? 0 : 1;

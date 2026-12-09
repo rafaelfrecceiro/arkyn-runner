@@ -12,6 +12,9 @@ namespace Arkyn.Core.Identificacao.Chd;
 /// <param name="InicioSetor">Onde o <c>INDEX 01</c> começa: a pré-lacuna guardada, ou 0.</param>
 internal sealed record FaixaChd(string Modo, int BytesPorSetor, long Quadros, long InicioSetor);
 
+/// <summary>(v21, T-175) Um CHD de Sega CD, com a chave do serial do cabeçalho (<see cref="CabecalhoSegaCd.ChaveSerial"/>).</summary>
+public sealed record DiscoSegaCd(string? Serial);
+
 /// <summary>
 /// Serial de PS1 dentro de um <c>.chd</c> (T-115, O2-E6a): abre o CHD v5 (<see cref="ArquivoChd"/>), acha a
 /// trilha 1 nos metadados (<c>CHT2</c>, ou <c>CHTR</c> nos CHDs antigos) e lê o <c>SYSTEM.CNF</c> como no
@@ -42,6 +45,35 @@ public static partial class LeitorChd
             }
             using var vista = new VistaFaixa(chd, faixa);
             return LeitorIsoPs1.LerSerial(vista, faixa.Modo, faixa.InicioSetor);
+        }
+        catch (Exception e) when (ArquivoRuim(e))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// (v21, T-175) O CHD é de Sega CD (<c>SEGADISCSYSTEM</c> no setor 0 da trilha 1, <see cref="CabecalhoSegaCd"/>)? Com o
+    /// serial do cabeçalho, se houver. Null quando não é, ou quando o CHD não é legível por este leitor (segue PS1).
+    /// </summary>
+    public static DiscoSegaCd? LerSegaCd(string caminho)
+    {
+        using var fluxo = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.RandomAccess);
+        return LerSegaCd(fluxo);
+    }
+
+    /// <inheritdoc cref="LerSegaCd(string)"/>
+    public static DiscoSegaCd? LerSegaCd(Stream fluxo)
+    {
+        try
+        {
+            var chd = ArquivoChd.Abrir(fluxo);
+            if (PrimeiraFaixa(chd) is not { } faixa)
+            {
+                return null;
+            }
+            using var vista = new VistaFaixa(chd, faixa);
+            return CabecalhoSegaCd.Ler(vista, faixa.Modo, faixa.InicioSetor, out var serial) ? new DiscoSegaCd(serial) : null;
         }
         catch (Exception e) when (ArquivoRuim(e))
         {

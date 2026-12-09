@@ -47,8 +47,16 @@ public sealed record EntradaPedido(
 /// </summary>
 public sealed record JogoPedido(long Id, string Caminho, SistemaId Sistema, string Chave, long TempoS, string Nome);
 
-/// <summary><c>Versao</c> é a do catálogo (só vai para o log): a compatibilidade dos saves usa a que o núcleo relata.</summary>
-public sealed record NucleoPedido(string Dll, string Versao, IReadOnlyDictionary<string, string> Opcoes);
+/// <summary>
+/// <c>Versao</c> é a do catálogo (só vai para o log): a compatibilidade dos saves usa a que o núcleo relata. <c>Salvos</c>
+/// (v21, T-176) é o <c>nucleo.salvos</c> do catálogo (§6.3): com ele, o Runner dá ao núcleo um diretório de save da sessão
+/// e guarda os arquivos com o nome estável na pasta do jogo. Ausente = o núcleo recebe a pasta do jogo.
+/// </summary>
+public sealed record NucleoPedido(
+    string Dll,
+    string Versao,
+    IReadOnlyDictionary<string, string> Opcoes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Arkyn.Core.Catalogo.SalvoNucleo>? Salvos = null);
 
 /// <summary>
 /// <c>Sistema</c> = pasta da BIOS; <c>Saves</c> = <c>Saved Games\Arkyn\&lt;sistema&gt;\&lt;chave&gt;</c>; <c>Capturas</c> (v7) =
@@ -121,7 +129,13 @@ public static partial class LeitorPedido
             "recursos.velocidades precisa ter valores de 1 a 32");
         Exigir(p.Entrada.Dispositivo is null || p.Entrada.Dispositivo.Trim().Length > 0, "entrada.dispositivo não pode ser vazio"); // v10
         Exigir(p.Recursos.Slots is >= 0 and <= NumeroSlot.Maximo, $"recursos.slots fora de 0..{NumeroSlot.Maximo} (RN-13)");
+        // v21 (T-176): os nomes viram arquivos na pasta do jogo e na da sessão; nada de caminho.
+        Exigir(p.Nucleo.Salvos is null || p.Nucleo.Salvos.All(s => NomeSimples(s.Nome) && NomeSimples(s.Padrao.Replace("*", "x", StringComparison.Ordinal))
+            && s.Padrao.Count(c => c == '*') == 1), "nucleo.salvos com nome ou padrão fora do formato");
     }
+
+    private static bool NomeSimples(string nome) =>
+        nome.Trim().Length > 0 && nome == Path.GetFileName(nome) && nome.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && nome is not "." and not "..";
 
     private static void Exigir(bool condicao, string erro)
     {

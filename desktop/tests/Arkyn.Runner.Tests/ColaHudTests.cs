@@ -365,6 +365,81 @@ public sealed class ColaHudTests : IDisposable
         Assert.Equal(2, avisos.Serie);
     }
 
+    // ------------------------------------------------------------------ botões do sistema (v21, T-177)
+
+    [Fact]
+    public void Atari_5200_poe_o_teclado_num_bloco_proprio_depois_do_divisor_so_com_o_controle()
+    {
+        var r = Todos with { DoSistema = ColaSistema.Itens(SistemaId.A5200) };
+
+        var controle = Itens(OrigemEntrada.Controle, r: r);
+        var teclado = Itens(OrigemEntrada.Teclado, r: r);
+
+        // B-093: o bloco de fábrica inteiro; Salvar e Carregar saem (ficam no painel); a tecla do sistema no fim.
+        Assert.Equal(["Painel", "Rebobinar", "Acelerar 4×", "Teclado do 5200"], controle.Select(i => i.Rotulo));
+        Assert.Null(controle[^1].Funcao);
+        Assert.DoesNotContain(teclado, i => i.Funcao is null);
+        var m = RegrasCola.Montar(controle, _skia.Medir);
+        Assert.Equal(["view", "mais", "menu", "Painel", "lt", "Rebobinar", "rt", "Acelerar 4×", "|", "lb", "Teclado do 5200"], Nomes(m));
+        Assert.True(m.Largura <= MedidasCola.LarguraMax);
+        Gravar(_skia.Desenhar(m, 1), "cola-a5200-1080.png");
+    }
+
+    [Fact]
+    public void Atari_2600_poe_Reset_e_Select_num_bloco_proprio_e_o_View_aparece_uma_vez_no_bloco_de_fabrica()
+    {
+        Assert.Equal(["Reset", "Select", "Dificuldade A", "Dificuldade B", "Cor", "P&B"], ColaSistema.ChavesAtari2600.Select(i => i.Rotulo));
+        Assert.Equal(["menu", "view", "lb", "lt", "ls", "rs"], ColaSistema.ChavesAtari2600.Select(i => RegrasCola.NomeGlifo(i.Atalho[0])));
+
+        var itens = Itens(OrigemEntrada.Controle, r: Todos with { DoSistema = ColaSistema.Itens(SistemaId.A2600) });
+        Assert.Equal(["Painel", "Rebobinar", "Acelerar 4×", "Reset", "Select"], itens.Select(i => i.Rotulo));
+        var m = RegrasCola.Montar(itens, _skia.Medir);
+        Assert.Equal(["view", "mais", "menu", "Painel", "lt", "Rebobinar", "rt", "Acelerar 4×", "|", "menu", "Reset", "view", "Select"], Nomes(m));
+        Assert.Equal(5, m.Itens);
+        Assert.True(m.Largura <= MedidasCola.LarguraMax);
+        // Reset e Select são dois soltos a 28 px, sem divisor entre eles.
+        var (reset, select) = (m.Pecas[10], m.Pecas[11]);
+        Assert.Equal(MathF.Round(reset.X + reset.Largura + MedidasCola.EntreItens), select.X);
+        Gravar(_skia.Desenhar(m, 1), "cola-a2600-1080.png");
+        Assert.Empty(ColaSistema.Itens(SistemaId.Snes));
+        Assert.Empty(ColaSistema.Itens(null));
+    }
+
+    [Fact]
+    public void Sem_painel_alem_do_modificador_o_bloco_do_sistema_ainda_vem_depois_do_divisor()
+    {
+        var r = new RecursosCola(false, [1], 0, ColaSistema.Itens(SistemaId.A5200));
+
+        var m = RegrasCola.Montar(Itens(OrigemEntrada.Controle, velocidade: 1, r: r), Falsa);
+
+        Assert.Equal(["view", "mais", "menu", "Painel", "|", "lb", "Teclado do 5200"], Nomes(m));
+    }
+
+    [Theory]
+    [InlineData(SistemaId.A2600)]
+    [InlineData(SistemaId.A5200)]
+    public void No_corte_as_teclas_do_sistema_e_o_painel_nunca_saem_e_o_acelerar_sai_antes_do_rebobinar(SistemaId sistema)
+    {
+        var itens = Itens(OrigemEntrada.Controle, r: Todos with { DoSistema = ColaSistema.Itens(sistema) });
+        var doSistema = ColaSistema.Itens(sistema).Select(i => i.Rotulo).ToArray();
+        var vistos = new HashSet<string>();
+        for (var largura = 40; largura <= 600; largura += 10)
+        {
+            var w = largura;
+            var m = RegrasCola.Montar(itens, (texto, tamanho, peso) => texto.Length > 1 ? w : 14);
+            var rotulos = m.Pecas.Where(p => p.Tipo == TipoPecaCola.Rotulo).Select(p => p.Texto!).ToList();
+            Assert.Equal("Painel", rotulos[0]);
+            Assert.Equal(doSistema, rotulos.TakeLast(doSistema.Length));
+            if (!rotulos.Contains("Rebobinar"))
+            {
+                Assert.DoesNotContain("Acelerar 4×", rotulos);
+            }
+            Assert.Equal(rotulos.Count, m.Itens);
+            vistos.Add(string.Join(",", rotulos));
+        }
+        Assert.Equal(3, vistos.Count); // inteira, sem o Acelerar, sem os dois
+    }
+
     // ------------------------------------------------------------------ desenho
 
     [Theory]

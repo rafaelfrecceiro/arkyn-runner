@@ -7,7 +7,9 @@
       "caminho": "metadat/no-intro/Nintendo - Nintendo Entertainment System.dat",
       "sha256": "acfd36bc7805cd453a50ebcf92c9b19c8090fc2180bcbc0f414c11df26fce25e",
       "indice": "crc",
-      "ignorarExtensoes": [".nes"],
+      "ignorarExtensoes": [
+        ".nes"
+      ],
       "metadados": [
         {
           "caminho": "metadat/genre/Nintendo - Nintendo Entertainment System.dat",
@@ -180,6 +182,84 @@
         {
           "caminho": "metadat/Sony - PlayStation.dat",
           "sha256": "a90fb36409c2dfd91fb4af7fddbbd93dbe52794a69b814ad6f6fd283aafede51"
+        }
+      ]
+    },
+    {
+      "nome": "Sega - Game Gear",
+      "caminho": "metadat/no-intro/Sega - Game Gear.dat",
+      "sha256": "002ae37c202eed0427b71755ac0f1df6c600a270c9852881a87a024d2d463276",
+      "indice": "crc",
+      "metadados": [
+        {
+          "caminho": "metadat/genre/Sega - Game Gear.dat",
+          "sha256": "2b9d548e99c2ae9061483f58c23c01a756eed69e2bcd2eb6aeb8f6c13c76e24c"
+        },
+        {
+          "caminho": "metadat/releaseyear/Sega - Game Gear.dat",
+          "sha256": "9bb8abb9d6f8cca5da55d271a301d35ad4df641e06dd5b5c2478031d395540be"
+        },
+        {
+          "caminho": "metadat/developer/Sega - Game Gear.dat",
+          "sha256": "29f2f8b766625f6d35af8d55c566e58b4a30a3b3518fa9abcf26216af41750ed"
+        },
+        {
+          "caminho": "metadat/maxusers/Sega - Game Gear.dat",
+          "sha256": "9dd3c29e8584ef08109decc07186c4fd5b302ac574da4e9e4bf294ecd8ea5b10"
+        }
+      ]
+    },
+    {
+      "nome": "Sega - Mega-CD - Sega CD",
+      "caminho": "metadat/redump/Sega - Mega-CD - Sega CD.dat",
+      "sha256": "424983ad6f9a255f1b849eb2a1f8aa37af422116eca673dd082f657859b09c37",
+      "indice": "serial"
+    },
+    {
+      "nome": "Atari - 2600",
+      "caminho": "metadat/no-intro/Atari - 2600.dat",
+      "sha256": "ee8ea1ba8b03d559590e0afd080fba03bac970e0e409d714dca886140e03f505",
+      "indice": "crc",
+      "metadados": [
+        {
+          "caminho": "metadat/genre/Atari - 2600.dat",
+          "sha256": "8cedf269a44d3426fe7b8de4e3d406f17a70512ff15e47e05bb9f3bdb928ed1e"
+        },
+        {
+          "caminho": "metadat/releaseyear/Atari - 2600.dat",
+          "sha256": "205e76d32ee93f155cc2bdcb29c20e371f5e77aeffaf9e34e3fc531dd1c4db47"
+        },
+        {
+          "caminho": "metadat/developer/Atari - 2600.dat",
+          "sha256": "6800700a29fb7575243fd2aabfe95ba3d59df54e0f6ab3849156f364bf116093"
+        },
+        {
+          "caminho": "metadat/maxusers/Atari - 2600.dat",
+          "sha256": "f5f8e2f3228b3768f06d9edd26e6111deb0b661f8ef387fc1e8945db8e63201c"
+        }
+      ]
+    },
+    {
+      "nome": "Atari - 5200",
+      "caminho": "metadat/no-intro/Atari - 5200.dat",
+      "sha256": "2b56ca2767649afb8b48144b3630c367a0476ae72a14b78efdef6281b7a25c79",
+      "indice": "crc",
+      "metadados": [
+        {
+          "caminho": "metadat/genre/Atari - 5200.dat",
+          "sha256": "3ded3a8def32a4eb1156ce063a06eaedb9a1d53dc4c0e3bc36c4a3ae2f322967"
+        },
+        {
+          "caminho": "metadat/releaseyear/Atari - 5200.dat",
+          "sha256": "e1458226d15db02312168997fa065be100398ddb7eb21a2901d4b7b12a9c0cd8"
+        },
+        {
+          "caminho": "metadat/developer/Atari - 5200.dat",
+          "sha256": "d3cbf09ff007f099bbaceb75a636dd70f0b2ca7b86d702686e87efd2bbb547d6"
+        },
+        {
+          "caminho": "metadat/maxusers/Atari - 5200.dat",
+          "sha256": "7b3a93ecd7df66ef57f26dca9ed3e6eed2986fdcc75aef456434d622da3e3490"
         }
       ]
     }

@@ -31,6 +31,7 @@ namespace Arkyn.Runner;
 /// Arkyn.Runner --teste-estado --nucleo X_libretro.dll --rom jogo [--quadros 300] [--log arquivo]
 /// Arkyn.Runner --medir-rewind --nucleo X_libretro.dll --rom jogo [--segundos 30] [--intervalo 1] [--chave 60]
 ///              [--teto-mb 512] [--velocidade 12] [--aquecimento 600] [--ticks 600] [--inicio 200] [--quadro-final x.bmp]
+///              [--opcoes "chave=valor;chave=valor"]   (opções do núcleo, como o nucleo.opcoes do catálogo; v21, T-174)
 /// Arkyn.Runner --diagnostico [--janela] [--segundos N] [--log arquivo]
 /// Arkyn.Runner --diagnostico --hid [--janela] [--segundos N] [--vid 0B05] [--arquivo saida.txt]   (T-091, só leitura)
 /// Arkyn.Runner --nucleo X --rom Y --pipe arkyn-N [--tmp pasta] [--teclado-retropad] [--sem-latch]   (spike T-009)
@@ -107,7 +108,8 @@ internal static class Program
                     Aquecimento: a.Inteiro("aquecimento") ?? 600,
                     TicksVelocidade: a.Inteiro("ticks") ?? 600,
                     InicioJogo: a.Inteiro("inicio") ?? 200,
-                    QuadroFinal: a.Texto("quadro-final")));
+                    QuadroFinal: a.Texto("quadro-final"),
+                    OpcoesNucleo: a.Opcoes("opcoes")));
             }
             return LacoJogo.Rodar(new OpcoesJogo(
                 dll,
@@ -155,6 +157,16 @@ internal static class Program
 
     /// <summary>Argumentos ou pedido inválidos (fora da tabela do §7.2: o Shell trata como <c>EMULADOR_FALHOU</c>).</summary>
     internal const int CodigoUso = 2;
+
+    /// <summary>
+    /// (v21) O número da sessão no nome do pedido (<c>pedido-&lt;sessao&gt;.json</c>); num pedido de outro nome, o do processo.
+    /// </summary>
+    internal static string SufixoSessao(string arquivoPedido)
+    {
+        var nome = Path.GetFileNameWithoutExtension(arquivoPedido);
+        var sufixo = nome.StartsWith("pedido-", StringComparison.OrdinalIgnoreCase) ? nome["pedido-".Length..] : "";
+        return sufixo.Length is > 0 and <= 40 && sufixo.All(char.IsAsciiLetterOrDigit) ? sufixo : $"p{Environment.ProcessId}";
+    }
 
     /// <summary>Modo de produção: o pedido do Shell (§7.2) vira as opções do laço.</summary>
     private static int RodarPedido(string arquivo, Argumentos a)
@@ -207,6 +219,9 @@ internal static class Program
             Pipe = a.Texto("pipe"),
             PastaTmp = p.Pastas.Tmp,
             OpcoesNucleo = p.Nucleo.Opcoes,
+            SalvosNucleo = p.Nucleo.Salvos, // v21 (T-176): o bram.brm do Sega CD
+            Sistema = p.Jogo.Sistema, // v21 (T-177): os botões do núcleo na cola
+            PastaSessaoSalvos = Path.Combine(p.Pastas.Tmp, "sessao-" + SufixoSessao(arquivo), "saves"),
             AnalogicoNoDirecional = p.Entrada.AnalogicoNoDirecional, // v10 (T-159)
             Dispositivo = p.Entrada.Dispositivo,
             ArquivoSrm = Path.Combine(p.Pastas.Saves, p.Jogo.Chave + ".srm"),
@@ -249,4 +264,13 @@ internal sealed class Argumentos
 
     public int? Inteiro(string chave) =>
         int.TryParse(Texto(chave), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
+
+    /// <summary><c>--opcoes "a=1;b=2"</c> do modo de medição (T-174): as opções do núcleo, como no <c>nucleo.opcoes</c>.</summary>
+    public Dictionary<string, string>? Opcoes(string chave) =>
+        Texto(chave) is not { } texto || string.IsNullOrWhiteSpace(texto)
+            ? null
+            : texto.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(par => par.Split('=', 2, StringSplitOptions.TrimEntries))
+                .Where(par => par.Length == 2 && par[0].Length > 0)
+                .ToDictionary(par => par[0], par => par[1], StringComparer.Ordinal);
 }

@@ -27,6 +27,9 @@ public sealed record JogoIdentificado(
 /// </summary>
 public sealed class Identificador(IndiceIdentificacao indice)
 {
+    /// <summary>(v21, §6.3) Os sistemas do <c>.bin</c> de cartucho, na ordem em que o CRC é procurado.</summary>
+    private static readonly SistemaId[] BinAmbiguo = [SistemaId.Md, SistemaId.A2600, SistemaId.A5200];
+
     /// <param name="caminho">Caminho do arquivo do jogo (o nome dele é o plano B).</param>
     /// <returns>null se a impressão diz que o arquivo não é jogo.</returns>
     public JogoIdentificado? Identificar(ImpressaoRom impressao, string caminho)
@@ -43,10 +46,13 @@ public sealed class Identificador(IndiceIdentificacao indice)
             var crcTexto = crc.ToString("x8", CultureInfo.InvariantCulture);
             var chave = ChaveJogo.Cartucho(crc);
             var porCrc = indice.PorCrc(crc, impressao.TamanhoConteudo, sistema);
-            // .bin é ambíguo por natureza (ADR-007): sem achar no sistema da extensão, o hash decide o sistema.
-            if (porCrc is null && Path.GetExtension(caminho).Equals(".bin", StringComparison.OrdinalIgnoreCase))
+            // .bin é ambíguo por natureza (ADR-007; v21, §6.3): sem achar no sistema que o conteúdo sugeriu, o CRC nos
+            // DATs do Mega Drive, do Atari 2600 e do 5200 decide (o .bin solto ou dentro do zip) e, por fim, em qualquer
+            // DAT (um .bin de Master System, como antes).
+            if (porCrc is null && BinAmbiguo.Contains(sistema) && Path.GetExtension(caminho).ToLowerInvariant() is ".bin" or ".zip")
             {
-                porCrc = indice.PorCrc(crc, impressao.TamanhoConteudo);
+                porCrc = BinAmbiguo.Where(s => s != sistema).Select(s => indice.PorCrc(crc, impressao.TamanhoConteudo, s)).FirstOrDefault(i => i is not null)
+                    ?? (Path.GetExtension(caminho).Equals(".bin", StringComparison.OrdinalIgnoreCase) ? indice.PorCrc(crc, impressao.TamanhoConteudo) : null);
             }
             if (porCrc is not null)
             {
@@ -63,7 +69,7 @@ public sealed class Identificador(IndiceIdentificacao indice)
                 : ChaveJogo.NumeroDoDisco(nomeArquivo);
             var chave = ChaveJogo.Disco(serial, disco);
             var serialTexto = ChaveJogo.SerialComHifen(serial);
-            if (indice.PorSerial(serial) is { } porSerial)
+            if (indice.PorSerial(serial, sistema) is { } porSerial)
             {
                 return new(sistema, chave, porSerial.Nome, porSerial.Regiao, TipoIdentificacao.Serial, null, porSerial.Serial ?? serialTexto, porSerial.Metadados);
             }

@@ -31,6 +31,8 @@ public enum CodigoErro
     Interno,
     /// <summary>v9: pasta fora do alcance agora (disco desconectado, OneDrive fora): backup e BIOS.</summary>
     PastaInacessivel,
+    /// <summary>v11 (§4.8): só no <c>jogo.abrir</c>, com <c>detalhe</c> = <see cref="ConflitoSync"/>.</summary>
+    SaveEmConflito,
 }
 
 /// <summary>O erro único da ponte: <c>mensagem</c> já em pt-BR, pronta para a tela.</summary>

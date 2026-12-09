@@ -23,7 +23,8 @@ internal sealed record OpcoesMedicao(
     int Aquecimento = 600,
     int TicksVelocidade = 600,
     int InicioJogo = 200,
-    string? QuadroFinal = null);
+    string? QuadroFinal = null,
+    IReadOnlyDictionary<string, string>? OpcoesNucleo = null);
 
 /// <summary>
 /// Medição do rewind e do N× sem janela nem áudio (spike T-006). Com o roteiro de entrada determinístico:
@@ -47,7 +48,7 @@ internal static class MedicaoRewind
     {
         try
         {
-            using var nucleo = Nucleo.Carregar(o.Nucleo, new ConfigNucleo(o.PastaSistema, o.PastaSaves));
+            using var nucleo = Nucleo.Carregar(o.Nucleo, new ConfigNucleo(o.PastaSistema, o.PastaSaves, o.OpcoesNucleo));
             if (!nucleo.CarregarJogo(o.Rom))
             {
                 Log.Erro("O núcleo recusou o jogo.");

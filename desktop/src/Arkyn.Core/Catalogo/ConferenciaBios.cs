@@ -51,11 +51,15 @@ public sealed class ConferenciaBios(IPastaBios pasta)
         return new BiosSistema(sistema.ExigeBios, arquivos.All(a => a.Ok || !a.Obrigatoria), arquivos);
     }
 
-    /// <summary>A primeira BIOS obrigatória ausente ou diferente, ou nulo se o jogo pode abrir.</summary>
-    public BiosFaltando? PrimeiraFaltando(SistemaCatalogo sistema)
+    /// <summary>
+    /// A primeira BIOS exigida ausente ou diferente, ou nulo se o jogo pode abrir. (v21, T-176) Com
+    /// <paramref name="regiaoJogo"/>, as BIOS por região valem pela do jogo (<see cref="SistemaCatalogo.BiosExigidas"/>):
+    /// um disco europeu de Sega CD pede a <c>bios_CD_E.bin</c>.
+    /// </summary>
+    public BiosFaltando? PrimeiraFaltando(SistemaCatalogo sistema, string? regiaoJogo = null)
     {
         var pastaAgora = Pasta;
-        foreach (var bios in sistema.Bios.Where(b => b.Obrigatoria))
+        foreach (var bios in sistema.BiosExigidas(regiaoJogo))
         {
             var situacao = Situacao(bios, pastaAgora);
             if (situacao != SituacaoBios.Certa)
@@ -64,6 +68,26 @@ public sealed class ConferenciaBios(IPastaBios pasta)
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// (v21, §6.3, T-177) O <c>nucleo.opcoes</c> do pedido: as do catálogo mais o <c>opcaoSemArquivo</c> de cada BIOS que não
+    /// está certa na pasta (no 5200 sem <c>5200.rom</c>, <c>a5200_bios = internal</c>; com ela, o padrão do núcleo).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> OpcoesDoNucleo(SistemaCatalogo sistema)
+    {
+        var pastaAgora = Pasta;
+        var semArquivo = sistema.Bios.Where(b => b.OpcaoSemArquivo is not null && Situacao(b, pastaAgora) != SituacaoBios.Certa).ToList();
+        if (semArquivo.Count == 0)
+        {
+            return sistema.Nucleo.Opcoes;
+        }
+        var opcoes = new Dictionary<string, string>(sistema.Nucleo.Opcoes, StringComparer.Ordinal);
+        foreach (var (chave, valor) in semArquivo.SelectMany(b => b.OpcaoSemArquivo!))
+        {
+            opcoes[chave] = valor;
+        }
+        return opcoes;
     }
 
     /// <summary>

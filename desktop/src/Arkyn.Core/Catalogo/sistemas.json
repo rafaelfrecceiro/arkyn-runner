@@ -1,7 +1,11 @@
 {
   "versao": 1,
   "extensoesAmbiguas": {
-    ".zip": "conteudo"
+    ".zip": "conteudo",
+    ".bin": "conteudo",
+    ".cue": "conteudo",
+    ".chd": "conteudo",
+    ".m3u": "conteudo"
   },
   "sistemas": [
     {
@@ -83,6 +87,37 @@
       "dats": ["Sega - Mega Drive - Genesis"]
     },
     {
+      "id": "segacd",
+      "nome": "Sega CD",
+      "sigla": "SCD",
+      "cor": "sis-segacd",
+      "grupo": "retro",
+      "extensoes": [".cue", ".chd", ".m3u"],
+      "nucleo": {
+        "id": "genesis_plus_gx",
+        "nome": "Genesis Plus GX",
+        "versao": "v1.7.4 51348f6",
+        "licenca": "não comercial",
+        "fonte": "https://github.com/libretro/Genesis-Plus-GX/tree/51348f65738b0c75f4b8b4488fbc67645e3769af",
+        "arquivo": "genesis_plus_gx_libretro.dll",
+        "url": "nucleos/genesis_plus_gx-1.7.4-51348f6-a180ad78.zip",
+        "sha256": "73232a0f18b75817101aaf9803387b3141f077df58c9d92d4aa542ecdf693919",
+        "opcoes": { "genesis_plus_gx_system_bram": "per game" },
+        "salvos": [{ "padrao": "*.brm", "nome": "bram.brm" }]
+      },
+      "bios": [
+        { "arquivo": "bios_CD_U.bin", "md5": ["854b9150240a198070150e4566ae1290", "2efd74e3232ff260e371b99f84024f7f"], "obrigatoria": true, "regiao": "U" },
+        { "arquivo": "bios_CD_E.bin", "md5": ["e66fa1dc5820d254611fdcdba0662372"], "obrigatoria": false, "regiao": "E" },
+        { "arquivo": "bios_CD_J.bin", "md5": ["278a9397d192149e84e820ac621a8edd"], "obrigatoria": false, "regiao": "J" }
+      ],
+      "recursos": { "rewind": true, "velocidades": [1, 2, 4, 6, 8, 12], "slots": 10 },
+      "entrada": { "analogico": false },
+      "rewind": { "intervaloQuadros": 1 },
+      "screenscraperId": 20,
+      "thumbnailsNome": "Sega - Mega-CD - Sega CD",
+      "dats": ["Sega - Mega-CD - Sega CD"]
+    },
+    {
       "id": "sms",
       "nome": "Master System",
       "sigla": "SMS",
@@ -107,6 +142,32 @@
       "screenscraperId": 2,
       "thumbnailsNome": "Sega - Master System - Mark III",
       "dats": ["Sega - Master System - Mark III"]
+    },
+    {
+      "id": "gg",
+      "nome": "Game Gear",
+      "sigla": "GG",
+      "cor": "sis-gg",
+      "grupo": "retro",
+      "extensoes": [".gg", ".zip"],
+      "nucleo": {
+        "id": "genesis_plus_gx",
+        "nome": "Genesis Plus GX",
+        "versao": "v1.7.4 51348f6",
+        "licenca": "não comercial",
+        "fonte": "https://github.com/libretro/Genesis-Plus-GX/tree/51348f65738b0c75f4b8b4488fbc67645e3769af",
+        "arquivo": "genesis_plus_gx_libretro.dll",
+        "url": "nucleos/genesis_plus_gx-1.7.4-51348f6-a180ad78.zip",
+        "sha256": "73232a0f18b75817101aaf9803387b3141f077df58c9d92d4aa542ecdf693919",
+        "opcoes": {}
+      },
+      "bios": [],
+      "recursos": { "rewind": true, "velocidades": [1, 2, 4, 6, 8, 12], "slots": 10 },
+      "entrada": { "analogico": false },
+      "rewind": { "intervaloQuadros": 1 },
+      "screenscraperId": 21,
+      "thumbnailsNome": "Sega - Game Gear",
+      "dats": ["Sega - Game Gear"]
     },
     {
       "id": "gb",
@@ -194,6 +255,60 @@
       "screenscraperId": 57,
       "thumbnailsNome": "Sony - PlayStation",
       "dats": ["Sony - PlayStation"]
+    },
+    {
+      "id": "a2600",
+      "nome": "Atari 2600",
+      "sigla": "2600",
+      "cor": "sis-a2600",
+      "grupo": "retro",
+      "extensoes": [".a26", ".bin", ".zip"],
+      "nucleo": {
+        "id": "stella",
+        "nome": "Stella",
+        "versao": "8.0_pre 40f6c59",
+        "licenca": "GPL-2.0",
+        "fonte": "https://github.com/stella-emu/stella/tree/40f6c591936417bbd95724ae1ec8badcb3169b81",
+        "arquivo": "stella_libretro.dll",
+        "url": "nucleos/stella-8.0-pre-40f6c59-2c51b4f3.zip",
+        "sha256": "d2eda57f5f3055aaaa3c26096586a6d624c799dcc5c100e11fbe5360ce17f6f9",
+        "opcoes": {}
+      },
+      "bios": [],
+      "recursos": { "rewind": true, "velocidades": [1, 2, 4, 6, 8, 12], "slots": 10 },
+      "entrada": { "analogico": false },
+      "rewind": { "intervaloQuadros": 1 },
+      "screenscraperId": 26,
+      "thumbnailsNome": "Atari - 2600",
+      "dats": ["Atari - 2600"]
+    },
+    {
+      "id": "a5200",
+      "nome": "Atari 5200",
+      "sigla": "5200",
+      "cor": "sis-a5200",
+      "grupo": "retro",
+      "extensoes": [".a52", ".bin", ".zip"],
+      "nucleo": {
+        "id": "a5200",
+        "nome": "a5200",
+        "versao": "2.0.2  40c6f2f",
+        "licenca": "GPL-2.0",
+        "fonte": "https://github.com/libretro/a5200/tree/40c6f2f1ad4a3145b328d5baaf010fae6c7e752b",
+        "arquivo": "a5200_libretro.dll",
+        "url": "nucleos/a5200-2.0.2-40c6f2f-f0b10746.zip",
+        "sha256": "146f7ed11a621d8da44c6fa636e82dacc2f35159dc7b3ea4d60dd2ec4a1b9aed",
+        "opcoes": {}
+      },
+      "bios": [
+        { "arquivo": "5200.rom", "md5": ["281f20ea4320404ec820fb7ec0693b38"], "obrigatoria": false, "opcaoSemArquivo": { "a5200_bios": "internal" } }
+      ],
+      "recursos": { "rewind": true, "velocidades": [1, 2, 4, 6, 8, 12], "slots": 10 },
+      "entrada": { "analogico": true },
+      "rewind": { "intervaloQuadros": 1 },
+      "screenscraperId": 40,
+      "thumbnailsNome": "Atari - 5200",
+      "dats": ["Atari - 5200"]
     }
   ]
 }
