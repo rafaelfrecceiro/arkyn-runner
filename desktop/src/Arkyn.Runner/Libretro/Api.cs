@@ -81,6 +81,22 @@ internal unsafe struct RetroVariable
     public byte* Value;
 }
 
+/// <summary><c>retro_controller_description</c>: um tipo de controle que o núcleo aceita numa porta.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct RetroControllerDescription
+{
+    public byte* Desc;
+    public uint Id;
+}
+
+/// <summary><c>retro_controller_info</c> (<c>SET_CONTROLLER_INFO</c>): os tipos de uma porta.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct RetroControllerInfo
+{
+    public RetroControllerDescription* Types;
+    public uint NumTypes;
+}
+
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct RetroMessage
 {

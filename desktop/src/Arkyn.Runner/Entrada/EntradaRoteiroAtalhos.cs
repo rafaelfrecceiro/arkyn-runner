@@ -10,8 +10,9 @@ namespace Arkyn.Runner.Entrada;
 /// Relógio a partir da primeira leitura (a primeira volta do laço, logo antes do <c>pronto</c>):
 /// <list type="bullet">
 /// <item>1,0–1,4 s View e 1,1–1,4 s Menu: View + Menu abre o painel;</item>
-/// <item>(T-126, liga/desliga) 4,0–4,4 s View e 4,1–4,4 s RT: View + RT liga a aceleração; 5,2–5,6 s View e
-/// 5,3–5,6 s RT: desliga (~1,2 s acelerando);</item>
+/// <item>(T-126, liga/desliga) 4,0–4,4 s View e 4,1–4,4 s RT: View + RT liga a aceleração; 6,2–6,6 s View e
+/// 6,3–6,6 s RT: desliga (~2,2 s acelerando: o chip da T-162 acende, assenta no repouso e a foto <c>hud-acelerando</c>
+/// sai);</item>
 /// <item>(T-096, padrão v7) 7,0 s View + RB salva no slot atual; 7,8 s View + → vai ao próximo slot; 8,6 s View + LB
 /// carrega (o slot novo, em geral vazio); 9,4 s View + ← volta ao slot salvo; 10,2 s View + LB carrega;</item>
 /// <item>(T-096, se o pedido mapear) 11,0 s e 11,5 s R3 sozinho (captura) e 12,4 s View + Y (sair do jogo).</item>
@@ -29,7 +30,7 @@ internal sealed class EntradaRoteiroAtalhos : IEntradaRetroPad
     [
         (1.0, 1.4, View), (1.1, 1.4, Menu),
         (4.0, 4.4, View), (4.1, 4.4, Rt),
-        (5.2, 5.6, View), (5.3, 5.6, Rt),
+        (6.2, 6.6, View), (6.3, 6.6, Rt),
         (7.0, 7.4, View), (7.1, 7.4, Rb),
         (7.8, 8.2, View), (7.9, 8.2, Direita),
         (8.6, 9.0, View), (8.7, 9.0, Lb),

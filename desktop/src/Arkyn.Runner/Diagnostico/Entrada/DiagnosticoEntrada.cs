@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Arkyn.Core.Contrato;
+using Arkyn.Runner.Entrada;
 using SDL;
 using static SDL.SDL3;
 
@@ -12,6 +13,8 @@ namespace Arkyn.Runner.Diagnostico.Entrada;
 /// Runner consegue ver — tecla pela SDL e pelo Raw Input (com o aparelho de origem), botão, Guide e paddle de gamepad
 /// pela SDL, eixos cruzando 50%, joystick não reconhecido e relatório HID da ASUS — para decidir no Ally de onde vêm
 /// M1/M2 (ADR-006). Tudo vai também para o log. Sai com Esc, com View + Menu segurados 2 s ou com <c>--segundos</c>.
+/// (v20, T-159) Mostra também, ao vivo, a direção que o analógico esquerdo daria como direcional
+/// (<see cref="DirecionalDoAnalogico"/>), para afinar a zona morta e os setores no ROG.
 /// </summary>
 internal static unsafe class DiagnosticoEntrada
 {
@@ -47,6 +50,8 @@ internal static unsafe class DiagnosticoEntrada
             var lista = new ListaEventos(200);
             var toques = new Toques();
             var eixos = new FiltroEixo();
+            var direcionais = new Dictionary<SDL_JoystickID, DirecionalDoAnalogico>();
+            var direcional = "sem controle";
             var aparelhos = new List<string>();
             var doQuadro = new List<EventoEntrada>();
             Cabecalho(raw, aparelhos);
@@ -70,6 +75,20 @@ internal static unsafe class DiagnosticoEntrada
                 {
                     doQuadro.Add(r);
                 }
+                // T-159: a direção derivada do analógico esquerdo, com as mesmas histereses do jogo.
+                foreach (var (id, p) in abertos)
+                {
+                    var d = direcionais.TryGetValue(id, out var x) ? x : direcionais[id] = new DirecionalDoAnalogico();
+                    var antes = d.Atual;
+                    var lx = SDL_GetGamepadAxis((SDL_Gamepad*)p, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTX);
+                    var ly = SDL_GetGamepadAxis((SDL_Gamepad*)p, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTY);
+                    var agoraDir = d.Atualizar(lx, ly);
+                    direcional = LinhaDirecional(agoraDir, lx, ly);
+                    if (agoraDir != antes)
+                    {
+                        doQuadro.Add(new EventoEntrada(DateTime.Now, FonteEntrada.EixoSdl, "analogico -> direcional", direcional, $"#{(uint)id}"));
+                    }
+                }
                 foreach (var e in doQuadro.OrderBy(x => x.Hora))
                 {
                     Registrar(lista, e);
@@ -90,7 +109,7 @@ internal static unsafe class DiagnosticoEntrada
                     rodando = false;
                 }
 
-                Desenhar(render, aparelhos, lista, raw.Erro);
+                Desenhar(render, aparelhos, lista, raw.Erro, direcional);
             }
             Log.Info($"Diagnóstico encerrado: {lista.Total} eventos.");
             return (int)CodigoSaidaRunner.Ok;
@@ -252,7 +271,16 @@ internal static unsafe class DiagnosticoEntrada
         }
     }
 
-    private static void Desenhar(SDL_Renderer* r, List<string> aparelhos, ListaEventos lista, string? erroRaw)
+    /// <summary>(T-159) A direção derivada e o raio do analógico, para o diagnóstico (só ASCII).</summary>
+    internal static string LinhaDirecional(DirecaoAnalogico d, short x, short y)
+    {
+        var nx = x / 32767.0;
+        var ny = -y / 32767.0;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{DirecionalDoAnalogico.Nome(d)} (raio {Math.Sqrt((nx * nx) + (ny * ny)):0.00}, angulo {Math.Atan2(ny, nx) * 180 / Math.PI:0}; liga > {DirecionalDoAnalogico.RaioLiga:0.00}, solta < {DirecionalDoAnalogico.RaioSolta:0.00})");
+    }
+
+    private static void Desenhar(SDL_Renderer* r, List<string> aparelhos, ListaEventos lista, string? erroRaw, string direcional)
     {
         int w, h;
         SDL_GetRenderOutputSize(r, &w, &h);
@@ -269,6 +297,7 @@ internal static unsafe class DiagnosticoEntrada
         {
             Texto(r, 4, ref y, 255, 120, 120, "Raw Input indisponivel: " + erroRaw);
         }
+        Texto(r, 4, ref y, 150, 255, 160, "Direcional do analogico (T-159): " + direcional);
         y += 4;
         Texto(r, 4, ref y, 255, 210, 120, "Aparelhos:");
         foreach (var a in aparelhos.TakeLast(Math.Max(4, (linhas / 3) - 4)))

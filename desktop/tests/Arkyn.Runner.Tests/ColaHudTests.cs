@@ -339,9 +339,7 @@ public sealed class ColaHudTests : IDisposable
         var r = new TempoCola();
         r.Comecar(0);
         Assert.True(r.ObservarPilula(Indicador.Voltando, 0, 1)); // começou a voltar no tempo
-        var a = new TempoCola();
-        a.Comecar(0);
-        Assert.True(a.ObservarPilula(Indicador.Acelerando, 0, 1));
+        // (T-162) O acelerar não é mais pílula: o chip fica no alto à esquerda e não corta a cola.
     }
 
     [Fact]

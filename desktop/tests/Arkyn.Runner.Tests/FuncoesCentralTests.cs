@@ -248,7 +248,7 @@ public sealed class FuncoesCentralTests : IDisposable
     [Fact]
     public void Aviso_tem_a_vez_sobre_os_indicadores_e_a_foto_tem_nome_proprio()
     {
-        var e = EstadoHud.Calcular(voltando: true, segundosNoAnel: 10, segundosAlvo: 30, acelerando: false, velocidade: 1, alturaSaida: 1080,
+        var e = EstadoHud.Calcular(voltando: true, segundosNoAnel: 10, segundosAlvo: 30, alturaSaida: 1080,
             aviso: new Aviso("Salvo no slot 3", IconeAviso.Salvo));
 
         Assert.Equal(Indicador.Aviso, e.Indicador);

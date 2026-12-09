@@ -1,8 +1,8 @@
-# Arkyn Runner 0.4.0
+# Arkyn Runner 0.4.1
 
 Código-fonte do **Arkyn Runner**, o motor de jogo do [Arkyn](https://arkyn.freccs.com.br/), uma central de emulação para Windows 11. O Runner é um host [libretro](https://www.libretro.com/) próprio, em C# com SDL3: abre um jogo por processo, carrega o núcleo do emulador, desenha em tela cheia e cuida de rewind, save states, velocidade e do painel por cima do jogo.
 
-Esta é a fonte do `Arkyn.Runner.exe` distribuído na versão **0.4.0** do Arkyn, exportada do commit `014b3f2` do repositório do app. Cada versão publicada vira um commit e uma tag `v<versão>` aqui.
+Esta é a fonte do `Arkyn.Runner.exe` distribuído na versão **0.4.1** do Arkyn, exportada do commit `b9b96ff` do repositório do app. Cada versão publicada vira um commit e uma tag `v<versão>` aqui.
 
 ## O que tem aqui
 | Pasta | O que é | Licença |

@@ -287,6 +287,31 @@ public sealed class RunnerPedidoTests : IDisposable
         Assert.Empty(Directory.GetFiles(Path.Combine(_pasta, "saves"), "auto.*"));
     }
 
+    // ---- T-159: o tipo de controle na porta 1 e o analógico como direcional ----
+
+    [FactComInsumos("pcsx_rearmed_libretro.dll", "TETRADE_PSX.cue")]
+    public void PS1_abre_com_o_DualShock_na_porta_1()
+    {
+        var (codigo, saida) = Rodar(Pedido(SistemaId.Ps1, "pcsx_rearmed_libretro.dll", InsumosSpike.Jogo("TETRADE_PSX.cue")), segundos: 2);
+
+        Assert.Equal(0, codigo);
+        Assert.Contains("Controle na porta 1: dualshock (dispositivo 517)", saida); // RETRO_DEVICE_SUBCLASS(ANALOG, 1)
+        Assert.DoesNotContain("Analógico esquerdo como direcional", saida); // no PS1 o analógico é analógico
+    }
+
+    [FactComInsumos("gambatte_libretro.dll", "libbet.gb")]
+    public void Dispositivo_que_o_nucleo_nao_publica_avisa_e_fica_no_padrao()
+    {
+        var (codigo, saida) = Rodar(Pedido(SistemaId.Gb, "gambatte_libretro.dll", InsumosSpike.Jogo("libbet.gb"),
+            entrada: new EntradaPedido(AnalogicoNoDirecional: true, Dispositivo: "dualshock")), segundos: 1);
+
+        Assert.Equal(0, codigo);
+        Assert.Contains("Controle \"dualshock\" pedido, mas o núcleo", saida);
+        Assert.Contains("fica o padrão do núcleo", saida);
+        Assert.DoesNotContain("Controle na porta 1", saida);
+        Assert.Contains("Analógico esquerdo como direcional", saida);
+    }
+
     private static SortedDictionary<string, string> Fotografar(string pasta) =>
         new(Directory.GetFiles(pasta).ToDictionary(
             f => Path.GetFileName(f),
@@ -301,7 +326,8 @@ public sealed class RunnerPedidoTests : IDisposable
         Assert.Contains("---- Resumo ----", saida);
     }
 
-    private string Pedido(SistemaId sistema, string nucleo, string rom, bool carregarAuto = false, int slots = 10, int volume = 0)
+    private string Pedido(SistemaId sistema, string nucleo, string rom, bool carregarAuto = false, int slots = 10, int volume = 0,
+        EntradaPedido? entrada = null)
     {
         var p = new PedidoJogo(
             new JogoPedido(1, rom, sistema, "c-teste", 0, "Jogo de teste"),
@@ -310,7 +336,8 @@ public sealed class RunnerPedidoTests : IDisposable
             carregarAuto,
             new Recursos(true, [1, 2, 4, 6, 8, 12], slots),
             new RewindPedido(30, 1, 512),
-            Volume: volume);
+            Volume: volume,
+            entrada ?? EntradaPedido.Do(Arkyn.Core.Catalogo.LeitorCatalogo.Embutido.Catalogo.Sistema(sistema)!.Entrada)); // v10
         var arquivo = Path.Combine(_pasta, $"pedido-{Guid.NewGuid():N}.json");
         File.WriteAllText(arquivo, JsonSerializer.Serialize(p, JsonPonte.Opcoes));
         return arquivo;

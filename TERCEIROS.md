@@ -1,6 +1,6 @@
 # Componentes de terceiros
 
-O Arkyn Runner 0.4.0 usa os componentes abaixo. As versões são as fixadas em `desktop/Directory.Packages.props`.
+O Arkyn Runner 0.4.1 usa os componentes abaixo. As versões são as fixadas em `desktop/Directory.Packages.props`.
 
 ## Pacotes NuGet do Runner e do Core
 | Pacote | Versão | Licença | Para quê |

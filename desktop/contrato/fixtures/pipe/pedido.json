@@ -204,5 +204,8 @@
     "sairDoJogo": [],
     "toqueAbrePainel": true
   },
-  "volume": 100
+  "volume": 100,
+  "entrada": {
+    "analogicoNoDirecional": true
+  }
 }

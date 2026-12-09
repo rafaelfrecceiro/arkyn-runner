@@ -39,7 +39,7 @@ internal sealed class ControleRedesenho
 }
 
 /// <summary>
-/// Indicadores no jogo (§6.4, T-033): a pílula Voltando (M1) ou Acelerando (M2), ou (v7, T-096) a de aviso de uma
+/// Indicadores no jogo (§6.4, T-033): a pílula Voltando (M1), ou (v7, T-096) a de aviso de uma
 /// função da central (<see cref="AvisosHud"/>), desenhada pela
 /// <see cref="PilulaSkia"/> numa textura SDL e composta por cima do jogo a cada present (<see cref="ISobreposicao"/>).
 /// O laço informa o estado com <see cref="Atualizar"/>; o SkiaSharp e o envio da textura só rodam quando o estado
@@ -47,7 +47,10 @@ internal sealed class ControleRedesenho
 /// (<see cref="FundoVidro"/>). Se uma textura falhar, o jogo segue sem a pílula (ou sem o desfoque).
 /// (T-104) A cola de atalhos (<see cref="RegrasCola"/>, <see cref="ColaSkia"/>, <see cref="TempoCola"/>) vem no alto à
 /// direita, por baixo da pílula, com a textura redesenhada só quando a montagem muda e a opacidade e a translação
-/// compostas a cada quadro. Nada disso entra na captura (F8) nem na miniatura do slot, que usam o quadro do núcleo.
+/// compostas a cada quadro. (v20, T-162) O acelerar ligado aparece no chip de vidro do alto à esquerda
+/// (<see cref="IndicadorAcelerarSkia"/>, V1 da T-161), redesenhado só quando a velocidade ou a saída mudam, com a
+/// opacidade (<see cref="IndicadorAcelerar"/>) composta a cada quadro na textura e no desfoque. Nada disso entra na
+/// captura (F8) nem na miniatura do slot, que usam o quadro do núcleo.
 /// </summary>
 internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
 {
@@ -84,6 +87,15 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
     private int _velocidadePainel = 1;
     private bool _controleConectado;
 
+    // Indicador do acelerar (T-162).
+    private readonly IndicadorAcelerar _tempoChip = new();
+    private readonly IndicadorAcelerarSkia _chip = new();
+    private readonly FundoVidro _fundoChip = new();
+    private readonly TexturaHud _texChip = new("indicador do acelerar");
+    private (int Velocidade, int Altura) _chaveChip;
+    private bool _chipFalhou;
+    private double _voltaDoPainel = double.NegativeInfinity;
+
     public HudJogo(VideoSdl video)
     {
         var sw = Stopwatch.StartNew();
@@ -111,6 +123,17 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
 
     /// <summary>(T-104) Entrar no jogo (1º quadro mostrado) ou voltar do painel: a cola entra por 5 s.</summary>
     public void MostrarCola() => _tempoCola.Comecar(_relogio.Elapsed.TotalSeconds);
+
+    /// <summary>(T-162) Redesenhos do chip do acelerar desde o começo (o log confere que não é por quadro).</summary>
+    public int RedesenhosChip { get; private set; }
+
+    /// <summary>(T-104, T-162) Voltou do painel: a cola entra de novo, e o chip, se o acelerar religou (T-163), acende junto.</summary>
+    public void VoltouDoPainel()
+    {
+        MostrarCola();
+        _tempoChip.Esconder();
+        _voltaDoPainel = _relogio.Elapsed.TotalSeconds;
+    }
 
     /// <summary>(T-104) O painel abriu: a cola some na hora.</summary>
     public void EsconderCola() => _tempoCola.Esconder();
@@ -163,17 +186,61 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
         }
         var agora = _relogio.Elapsed.TotalSeconds;
         var combo = _aviso is { Desfazer: true } ? ComboRebobinar(Origem.Atual(_controleConectado)) : null;
-        var e = EstadoHud.Calcular(_voltando, _segundosNoAnel, _segundosAlvo, _acelerando, _velocidade, altura, _aviso, combo, _segundosAteMarca, _podeSoltar);
+        var e = EstadoHud.Calcular(_voltando, _segundosNoAnel, _segundosAlvo, altura, _aviso, combo, _segundosAteMarca, _podeSoltar);
         _tempoCola.ObservarPilula(e.Indicador, _serieAviso, agora); // uma pílula nova esconde a cola (T-104)
         var colaParada = DesenharCola(renderer, largura, altura, jogo, destinoJogo, agora);
+        var chip = DesenharChip(renderer, altura, jogo, destinoJogo, agora);
         if (DesenharPilula(renderer, largura, jogo, destinoJogo, e))
         {
             _foto?.Talvez(renderer, e.Indicador, largura, altura, TextoFoto(e));
+        }
+        else if (chip && _tempoChip.EmRepouso(agora))
+        {
+            _foto?.Nomeada(renderer, "hud-acelerando", largura, altura); // o repouso, como as referências v1-chip/*.png
+        }
+        else if (chip && _tempoChip.AcesoParado(agora))
+        {
+            var naVolta = colaParada && agora - _voltaDoPainel < IndicadorAcelerar.SubidaS + IndicadorAcelerar.AcesoS;
+            _foto?.Nomeada(renderer, naVolta ? "hud-acelerando-volta-do-painel" : "hud-acelerando-aceso", largura, altura);
         }
         else if (colaParada)
         {
             _foto?.Cola(renderer, _chaveCola.Origem, largura, altura);
         }
+    }
+
+    /// <summary>
+    /// (T-162) O chip do acelerar no alto à esquerda: a textura sai do SkiaSharp só quando a velocidade ou a altura da
+    /// saída mudam; a opacidade do momento modula a textura e o desfoque daquela caixa. Verdadeiro = está na tela.
+    /// </summary>
+    private bool DesenharChip(SDL_Renderer* renderer, int altura, SDL_Texture* jogo, SDL_FRect destinoJogo, double agora)
+    {
+        _tempoChip.Observar(_acelerando, _velocidade, agora);
+        var q = _tempoChip.Quadro(agora);
+        if (!q.Visivel || _chipFalhou || altura <= 0 || q.Velocidade <= 0)
+        {
+            return false;
+        }
+        var chave = (q.Velocidade, altura);
+        if (chave != _chaveChip || !_texChip.Pronta)
+        {
+            _sw.Restart();
+            if (!_texChip.Enviar(renderer, _chip.Desenhar(q.Velocidade, altura)))
+            {
+                _chipFalhou = true;
+                return false;
+            }
+            _chaveChip = chave;
+            RedesenhosChip++;
+            _tempos.Add(_sw.Elapsed.TotalMilliseconds);
+        }
+        var img = _texChip.Imagem;
+        var (x, y) = IndicadorAcelerarSkia.Posicao(altura);
+        var op = (float)q.Opacidade;
+        var caixa = new SDL_FRect { x = x, y = y, w = img.PilulaLargura, h = img.PilulaAltura };
+        _fundoChip.Desenhar(renderer, jogo, destinoJogo, caixa, altura / EstadoHud.AlturaProjeto, op);
+        _texChip.Desenhar(renderer, x - img.PilulaX, y - img.PilulaY, op);
+        return true;
     }
 
     /// <summary>
@@ -304,8 +371,9 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
         try
         {
             using var p = new PilulaSkia();
-            p.Desenhar(new EstadoHud(Indicador.Voltando, 30, 260, 0, 1080));
-            p.Desenhar(new EstadoHud(Indicador.Acelerando, 0, 0, 12, 1080));
+            p.Desenhar(new EstadoHud(Indicador.Voltando, 30, 260, 1080));
+            using var chip = new IndicadorAcelerarSkia();
+            chip.Desenhar(12, 1080);
         }
         catch (Exception ex)
         {
@@ -319,6 +387,13 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
         {
             Log.Info($"HUD: cola de atalhos montada {MontagensCola} vez(es).");
         }
+        if (RedesenhosChip > 0)
+        {
+            Log.Info($"HUD: indicador do acelerar redesenhado {RedesenhosChip} vez(es).");
+        }
+        _texChip.Dispose();
+        _fundoChip.Dispose();
+        _chip.Dispose();
         _texCola.Dispose();
         _texColaAnterior.Dispose();
         _fundoCola.Dispose();

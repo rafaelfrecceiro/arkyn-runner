@@ -23,7 +23,22 @@ public sealed record PedidoJogo(
     Recursos Recursos,
     RewindPedido Rewind,
     int Volume,
+    EntradaPedido Entrada,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Controles? Controles = null);
+
+/// <summary>
+/// (v10, T-159; §6.4 "Analógico como direcional") <c>AnalogicoNoDirecional</c> = o <c>sistemas.json</c> diz que o controle
+/// emulado não tem analógico (<c>!entrada.analogico</c>): o analógico esquerdo vira direcional e o núcleo não vê eixo.
+/// <c>Dispositivo</c> = o tipo de controle pedido ao núcleo na porta 1 (<c>"dualshock"</c> no PS1, DU-37a); ausente = o
+/// padrão do núcleo. Obrigatório no pedido: sem ele, código 2.
+/// </summary>
+public sealed record EntradaPedido(
+    bool AnalogicoNoDirecional,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Dispositivo = null)
+{
+    /// <summary>O que o Shell manda para um sistema do catálogo.</summary>
+    public static EntradaPedido Do(Arkyn.Core.Catalogo.EntradaCatalogo entrada) => new(!entrada.Analogico, entrada.Dispositivo);
+}
 
 /// <summary>
 /// <c>Chave</c> segue a §4.2 e dá nome ao <c>.srm</c>; <c>Caminho</c> é absoluto (<c>.cue</c>/<c>.m3u</c> nos discos);
@@ -104,6 +119,7 @@ public static partial class LeitorPedido
         Exigir(p.Rewind.OrcamentoMb > 0, "rewind.orcamentoMb precisa ser positivo");
         Exigir(p.Recursos.Velocidades.Count > 0 && p.Recursos.Velocidades.All(v => v is >= 1 and <= 32),
             "recursos.velocidades precisa ter valores de 1 a 32");
+        Exigir(p.Entrada.Dispositivo is null || p.Entrada.Dispositivo.Trim().Length > 0, "entrada.dispositivo não pode ser vazio"); // v10
         Exigir(p.Recursos.Slots is >= 0 and <= NumeroSlot.Maximo, $"recursos.slots fora de 0..{NumeroSlot.Maximo} (RN-13)");
     }
 

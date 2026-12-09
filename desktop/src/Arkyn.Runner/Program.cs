@@ -207,6 +207,8 @@ internal static class Program
             Pipe = a.Texto("pipe"),
             PastaTmp = p.Pastas.Tmp,
             OpcoesNucleo = p.Nucleo.Opcoes,
+            AnalogicoNoDirecional = p.Entrada.AnalogicoNoDirecional, // v10 (T-159)
+            Dispositivo = p.Entrada.Dispositivo,
             ArquivoSrm = Path.Combine(p.Pastas.Saves, p.Jogo.Chave + ".srm"),
             Slots = new SlotsPedido(p.Pastas.Saves, p.Recursos.Slots, p.Jogo.Sistema, p.Jogo.Chave, p.CarregarAuto, p.Jogo.TempoS),
             Controles = p.Controles,

@@ -72,7 +72,7 @@ internal sealed class TempoCola
     }
 
     /// <summary>
-    /// A cada quadro, o estado da pílula do HUD: o indicador (Voltando, Acelerando ou Aviso) que aparece e a série do
+    /// A cada quadro, o estado da pílula do HUD: o indicador (Voltando ou Aviso; o acelerar tem o chip, T-162) e a série do
     /// aviso (<see cref="AvisosHud.Serie"/>). Uma pílula que começa (do nada para alguma, ou um aviso novo, mesmo com o
     /// mesmo texto) corta a cola. Devolve verdadeiro quando cortou.
     /// </summary>

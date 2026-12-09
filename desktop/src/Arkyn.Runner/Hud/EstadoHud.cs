@@ -9,9 +9,6 @@ internal enum Indicador
     /// <summary>M1 segurado: ícone de voltar, "Rebobinando" (T-136), barra de 30 s e os segundos que restam.</summary>
     Voltando,
 
-    /// <summary>Acelerar ligado (T-126): ícone de avançar, a velocidade em aurora e "Acelerando · toque de novo para voltar a 1×".</summary>
-    Acelerando,
-
     /// <summary>
     /// (v7, T-096) Aviso de uma função da central: ícone e texto ("Salvo no slot 3"), por 1,5 s (as falhas, 3 s; T-102).
     /// (T-134) Com <see cref="EstadoHud.Combo"/>, o "Slot 3 carregado" ganha o divisor e "Segure [combo] para desfazer".
@@ -29,7 +26,6 @@ internal enum Indicador
 /// </summary>
 /// <param name="Segundos">Voltando: segundos que ainda restam no anel (arredondados para cima, como o contador do protótipo).</param>
 /// <param name="BarraPx">Voltando: largura do preenchimento da barra, em pixels da saída.</param>
-/// <param name="Velocidade">Acelerando: a velocidade desta aceleração.</param>
 /// <param name="AlturaSaida">Altura da saída em pixels: a pílula é desenhada na resolução da tela (escala = altura ÷ 1080).</param>
 /// <param name="Texto">Aviso (v7): o texto da pílula.</param>
 /// <param name="Icone">Aviso (v7): o ícone da pílula.</param>
@@ -38,7 +34,7 @@ internal enum Indicador
 /// texto. A lista vem do mapa de atalhos (a mesma instância enquanto a origem não muda), então a igualdade é por referência.
 /// </param>
 /// <param name="MarcaPx">Voltando (T-134): onde fica a marca branca do momento de antes do carregar, em px da barra; -1 = sem marca.</param>
-internal readonly record struct EstadoHud(Indicador Indicador, int Segundos, int BarraPx, int Velocidade, int AlturaSaida,
+internal readonly record struct EstadoHud(Indicador Indicador, int Segundos, int BarraPx, int AlturaSaida,
     string? Texto = null, IconeAviso Icone = default, IReadOnlyList<Arkyn.Core.Contrato.Ponte.Entrada>? Combo = null, int MarcaPx = -1)
 {
     /// <summary>A pílula foi desenhada para uma tela de 1080 px de altura (o protótipo).</summary>
@@ -49,8 +45,9 @@ internal readonly record struct EstadoHud(Indicador Indicador, int Segundos, int
     public double Escala => AlturaSaida / AlturaProjeto;
 
     /// <summary>
-    /// O estado do quadro atual. Um aviso (v7) tem precedência enquanto dura (é a notícia mais nova); depois, o rewind
-    /// (segurando M1, o laço não acelera). Sem saída (altura 0), nada aparece.
+    /// O estado do quadro atual. Um aviso (v7) tem precedência enquanto dura (é a notícia mais nova); depois, o rewind.
+    /// (v20, T-162) O acelerar saiu da pílula do alto: tem o indicador próprio (<see cref="IndicadorAcelerar"/>). Sem saída
+    /// (altura 0), nada aparece.
     /// </summary>
     /// <param name="segundosNoAnel"><c>RewindNoLaco.SegundosNoAnel</c>: o que ainda dá para voltar.</param>
     /// <param name="segundosAlvo"><c>rewind.segundos</c> do pedido (30 no MVP): a barra cheia.</param>
@@ -58,7 +55,7 @@ internal readonly record struct EstadoHud(Indicador Indicador, int Segundos, int
     /// <param name="combo">(T-134) O atalho do rebobinar para o "Segure … para desfazer" (só vale com <see cref="Aviso.Desfazer"/>).</param>
     /// <param name="segundosAteMarca">(T-134) <c>RewindNoLaco.SegundosAteMarca</c>: a marca branca do momento de antes, ou nulo.</param>
     /// <param name="podeSoltar">(T-134) <c>RewindNoLaco.PassouDaMarca</c>: voltou ao momento de antes do carregar.</param>
-    public static EstadoHud Calcular(bool voltando, double segundosNoAnel, double segundosAlvo, bool acelerando, int velocidade, int alturaSaida,
+    public static EstadoHud Calcular(bool voltando, double segundosNoAnel, double segundosAlvo, int alturaSaida,
         Aviso? aviso = null, IReadOnlyList<Arkyn.Core.Contrato.Ponte.Entrada>? combo = null, double? segundosAteMarca = null, bool podeSoltar = false)
     {
         if (alturaSaida <= 0)
@@ -67,11 +64,11 @@ internal readonly record struct EstadoHud(Indicador Indicador, int Segundos, int
         }
         if (aviso is { Desfazer: false } a)
         {
-            return new EstadoHud(Indicador.Aviso, 0, 0, 0, alturaSaida, a.Texto, a.Icone);
+            return new EstadoHud(Indicador.Aviso, 0, 0, alturaSaida, a.Texto, a.Icone);
         }
         if (voltando && podeSoltar)
         {
-            return new EstadoHud(Indicador.PodeSoltar, 0, 0, 0, alturaSaida);
+            return new EstadoHud(Indicador.PodeSoltar, 0, 0, alturaSaida);
         }
         if (voltando)
         {
@@ -82,14 +79,14 @@ internal readonly record struct EstadoHud(Indicador Indicador, int Segundos, int
                 ? (int)Math.Round(Math.Clamp(m, 0, resta) / segundosAlvo * barraTotal)
                 : -1;
             // Folga de 1 ms (bem menos que uma captura, 1/60 s) para a soma em ponto flutuante de 17 s não virar "18 s".
-            return new EstadoHud(Indicador.Voltando, (int)Math.Ceiling(resta - 1e-3), (int)Math.Round(fracao * barraTotal), 0, alturaSaida, MarcaPx: marca);
+            return new EstadoHud(Indicador.Voltando, (int)Math.Ceiling(resta - 1e-3), (int)Math.Round(fracao * barraTotal), alturaSaida, MarcaPx: marca);
         }
         if (aviso is { } d)
         {
             // (T-134) O "Slot N carregado · Segure … para desfazer" cede ao rebobinar (é ele que desfaz).
-            return new EstadoHud(Indicador.Aviso, 0, 0, 0, alturaSaida, d.Texto, d.Icone, combo);
+            return new EstadoHud(Indicador.Aviso, 0, 0, alturaSaida, d.Texto, d.Icone, combo);
         }
-        return acelerando ? new EstadoHud(Indicador.Acelerando, 0, 0, velocidade, alturaSaida) : Nenhum;
+        return Nenhum;
     }
 }
 
@@ -103,7 +100,6 @@ internal static class MedidasPilula
     public const float Icone = 30;
     public const float Texto = 30;
     public const float Numero = 26;
-    public const float Velocidade = 40;
     public const float LarguraBarra = 260;
     public const float AlturaBarra = 10;
 

@@ -13,7 +13,8 @@ namespace Arkyn.Runner.Hud;
 /// saída já composta (jogo + pílula, antes do present) e grava <c>hud-voltando.png</c> e <c>hud-acelerando.png</c>
 /// nessa pasta, no máximo a cada 0,5 s por indicador (o último fica). (v7, T-096) As pílulas de aviso saem uma por
 /// texto: <c>hud-aviso-salvo-no-slot-3.png</c>; (T-104) a cola de atalhos, <c>hud-cola-controle.png</c> e
-/// <c>hud-cola-teclado.png</c>. Funciona com a janela escondida ou com o driver
+/// <c>hud-cola-teclado.png</c>; (T-162) o indicador do acelerar, <c>hud-acelerando.png</c> (repouso), <c>-aceso</c> e
+/// <c>-volta-do-painel</c>. Funciona com a janela escondida ou com o driver
 /// <c>offscreen</c>, sem foco e sem captura de tela.
 /// </summary>
 internal sealed unsafe class FotoHud(string pasta)
@@ -48,9 +49,16 @@ internal sealed unsafe class FotoHud(string pasta)
     /// (T-104) A cola de atalhos parada na tela, sem pílula por cima: <c>hud-cola-controle.png</c> ou
     /// <c>hud-cola-teclado.png</c>, conforme a origem dos glifos.
     /// </summary>
-    public void Cola(SDL_Renderer* renderer, OrigemEntrada origem, int largura, int altura)
+    public void Cola(SDL_Renderer* renderer, OrigemEntrada origem, int largura, int altura) =>
+        Nomeada(renderer, origem == OrigemEntrada.Controle ? "hud-cola-controle" : "hud-cola-teclado", largura, altura);
+
+    /// <summary>
+    /// (T-162) Uma foto pelo nome (sem extensão), no máximo a cada 0,5 s: o indicador do acelerar no repouso
+    /// (<c>hud-acelerando.png</c>), aceso (<c>hud-acelerando-aceso.png</c>) e na volta do painel com a cola
+    /// (<c>hud-acelerando-volta-do-painel.png</c>).
+    /// </summary>
+    public void Nomeada(SDL_Renderer* renderer, string nome, int largura, int altura)
     {
-        var nome = origem == OrigemEntrada.Controle ? "hud-cola-controle" : "hud-cola-teclado";
         var agora = _relogio.Elapsed.TotalSeconds;
         if (_ultima.TryGetValue(nome, out var ultima) && agora - ultima < IntervaloS)
         {

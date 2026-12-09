@@ -112,6 +112,13 @@ public static partial class ValidadorCatalogo
 
         ValidarRecursos(s, p);
 
+        // (v20, contrato v10, T-159) O analogico é obrigatório na leitura; o dispositivo, se vier, é um nome procurado
+        // nas descrições do núcleo (§6.3).
+        if (s.Entrada.Dispositivo is { } dispositivo && (dispositivo.Length is 0 or > 40 || dispositivo.Trim() != dispositivo))
+        {
+            p.Add($"entrada.dispositivo \"{dispositivo}\" deveria ser um nome de 1 a 40 caracteres, sem espaço nas pontas.");
+        }
+
         if (s.ScreenscraperId <= 0) { p.Add("screenscraperId deveria ser positivo."); }
         if (string.IsNullOrWhiteSpace(s.ThumbnailsNome)) { p.Add("thumbnailsNome vazio."); }
         if (s.Dats.Count == 0 || s.Dats.Any(string.IsNullOrWhiteSpace)) { p.Add("dats vazio."); }

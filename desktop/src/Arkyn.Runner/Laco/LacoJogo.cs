@@ -85,6 +85,12 @@ internal sealed record OpcoesJogo(
     /// <summary>Desligado só no controle negativo do spike (<c>--sem-latch</c>).</summary>
     public bool Latch { get; init; } = true;
 
+    /// <summary>(v10, T-159) <c>entrada.analogicoNoDirecional</c>: o analógico esquerdo vira direcional (sistemas sem analógico).</summary>
+    public bool AnalogicoNoDirecional { get; init; }
+
+    /// <summary>(v10, T-159) <c>entrada.dispositivo</c>: o tipo de controle pedido ao núcleo na porta 1 (nulo = o padrão).</summary>
+    public string? Dispositivo { get; init; }
+
     /// <summary>Opções do núcleo (<c>nucleo.opcoes</c> do pedido, §6.3).</summary>
     public IReadOnlyDictionary<string, string>? OpcoesNucleo { get; init; }
 
@@ -163,7 +169,7 @@ internal static unsafe class LacoJogo
         {
             // Núcleo e jogo antes da janela (T-019): núcleo ausente ou ROM ruim sai com o código certo sem piscar a
             // tela cheia. A frequência vem da tela principal, onde a janela abre.
-            using var nucleo = Nucleo.Carregar(o.Nucleo, new ConfigNucleo(o.PastaSistema, o.PastaSaves, o.OpcoesNucleo, HzTela: HzTelaPrincipal()));
+            using var nucleo = Nucleo.Carregar(o.Nucleo, new ConfigNucleo(o.PastaSistema, o.PastaSaves, o.OpcoesNucleo, HzTela: HzTelaPrincipal(), o.Dispositivo));
             if (!nucleo.CarregarJogo(o.Rom, o.PastaTmp))
             {
                 Log.Erro("O núcleo recusou o jogo (retro_load_game falso).");
@@ -193,7 +199,7 @@ internal static unsafe class LacoJogo
             ConferirInicio(nucleo, o.Slots);
             var (larguraJanela, alturaJanela) = TamanhoJanela();
             using var video = new VideoSdl(o.TelaCheia, larguraJanela, alturaJanela);
-            using var hud = new HudJogo(video); // pílulas Voltando e Acelerando por cima do jogo (T-033)
+            using var hud = new HudJogo(video); // pílulas do alto (T-033), cola (T-104) e o chip do acelerar (T-162)
             using var energia = EnergiaNoJogo.Ligar(nucleo, slots, sram, gravador); // tela apagando ou suspensão: auto-save e pausa (T-034)
             using var entradaSdl = new EntradaSdl();
             var fontes = new List<IEntradaRetroPad> { entradaSdl };
@@ -211,8 +217,12 @@ internal static unsafe class LacoJogo
                 fontes.Add(new EntradaRoteiroAtalhos());
                 Log.Aviso("TESTE: controle de mentira com View + Menu e View + RT (--atalhos-roteiro).");
             }
-            var entrada = new EntradaComLatch(fontes, o.Latch);
+            var entrada = new EntradaComLatch(fontes, o.Latch) { AnalogicoNoDirecional = o.AnalogicoNoDirecional };
             nucleo.Entrada = entrada;
+            if (o.AnalogicoNoDirecional)
+            {
+                Log.Info("Analógico esquerdo como direcional (o sistema não tem analógico).");
+            }
             var atalhos = CriarAtalhos(o.Controles); // T-032/T-096: combos retidos, botões reservados, teclas e paddles (§6.4)
             entrada.Atalhos = atalhos;
             var avisos = new AvisosHud(); // T-096: pílulas de aviso das funções da central
@@ -276,6 +286,7 @@ internal static unsafe class LacoJogo
                 Log.Info($"Medição: acelera e solta sozinho a cada {o.AlternarAceleracaoS:0.##} s.");
             }
             var proximaAlternancia = AquecimentoS;
+            var acelerarNoPainel = new AcelerarNoPainel(); // T-163: o acelerar volta como estava ao fechar o painel
 
             // Tudo o que trava (primeiro present do D3D11, ligar o WASAPI) acontece antes de o relógio começar.
             video.Apresentar(nucleo);
@@ -322,9 +333,14 @@ internal static unsafe class LacoJogo
                 var abriu = false;
                 foreach (var acao in atalhos.TomarAcoes())
                 {
+                    if (AcelerarNoPainel.AtalhoDesliga(acao))
+                    {
+                        EncerrarRewindEAceleracao(); // carregar, reiniciar e sair voltam a 1× antes de agir (T-163)
+                    }
                     switch (acao)
                     {
                         case AcaoAtalho.AbrirPainel when painel is { Aberto: false }:
+                            acelerarNoPainel.PainelAbriu(aceleracao.Ativa); // T-163: guarda; o painel pausa e desliga
                             AbrirPainel(painel, nucleo, rewind, sram, slots, o.Slots, tratador?.Velocidade ?? o.Velocidade, Stopwatch.GetTimestamp(), aceleracao, anterior, audio, discos);
                             atalhos.PainelAbriu();
                             hud.EsconderCola(); // o painel abriu: a cola some na hora (T-104)
@@ -347,7 +363,6 @@ internal static unsafe class LacoJogo
                             _ = rapidos.Salvar(); // sem perguntar, mesmo ocupado; vale durante rewind e aceleração
                             break;
                         case AcaoAtalho.CarregarRapido:
-                            EncerrarRewindEAceleracao();
                             GuardarAntesDeCarregar();
                             if (rapidos.Carregar()) // o anel fica: rebobinar desfaz o carregar (T-134)
                             {
@@ -368,12 +383,10 @@ internal static unsafe class LacoJogo
                             _ = capturas.Capturar(fonteQuadro); // o quadro do núcleo, sem o HUD
                             break;
                         case AcaoAtalho.Reiniciar:
-                            EncerrarRewindEAceleracao();
                             Reiniciar(nucleo);
                             avisos.Mostrar("Jogo reiniciado", IconeAviso.Reiniciado);
                             break;
                         case AcaoAtalho.SairDoJogo:
-                            EncerrarRewindEAceleracao();
                             Log.Info("Sair do jogo pelo atalho: auto-save e fim.");
                             rodando = false; // a saída grava o auto, dá a vez ao Shell e emite fim saiu
                             abriu = true;
@@ -456,7 +469,12 @@ internal static unsafe class LacoJogo
                             case AcaoLaco.Retomar when painel.Aberto:
                                 painel.Retomar(relogio.Elapsed.TotalSeconds);
                                 anterior = relogio.Elapsed.TotalSeconds; // a pausa não conta no ritmo
-                                hud.MostrarCola(); // voltou do painel: a cola entra de novo por 5 s (T-104)
+                                if (acelerarNoPainel.Voltou(comando, tratador.Velocidade) is { } religar)
+                                {
+                                    // T-163: fechar o painel ou trocar o disco religa na velocidade do painel; carregar e reiniciar, não
+                                    ComecarAceleracao(aceleracao, religar, anterior, audio, " (volta do painel)");
+                                }
+                                hud.VoltouDoPainel(); // a cola entra de novo por 5 s (T-104), com o chip se o acelerar religou (T-162)
                                 break;
                             case AcaoLaco.Sair:
                                 rodando = false;
@@ -710,7 +728,7 @@ internal static unsafe class LacoJogo
         int velocidade, long qpcEvento, Aceleracao aceleracao, double agora, AudioSdl audio, DiscosJogo? discos)
     {
         sram?.Gravar(nucleo.Memoria(Retro.MemoriaSaveRam)); // §6.4: o .srm vai para o disco ao abrir o painel
-        // O painel encerra o rewind e a aceleração (§6.4).
+        // O painel encerra o rewind e pausa a aceleração (§6.4; T-163: o laço religa na volta, se estava ligada).
         rewind?.Terminar(agora);
         TerminarAceleracao(aceleracao, agora, audio);
         var lista = slots is not null && sp is not null
@@ -795,15 +813,15 @@ internal static unsafe class LacoJogo
         }
     }
 
-    /// <summary>Aperto do M2. Falso se já estava acelerando (repetição ou dois atalhos).</summary>
-    private static bool ComecarAceleracao(Aceleracao aceleracao, int velocidade, double agora, AudioSdl audio)
+    /// <summary>Aperto do M2 (ou a volta do painel, T-163, com o <paramref name="motivo"/> no log). Falso se já estava acelerando.</summary>
+    private static bool ComecarAceleracao(Aceleracao aceleracao, int velocidade, double agora, AudioSdl audio, string motivo = "")
     {
         if (!aceleracao.Comecar(velocidade, agora))
         {
             return false;
         }
         _faltasNoAperto = audio.Faltas;
-        Log.Info($"Acelerando a {velocidade}x.");
+        Log.Info($"Acelerando a {velocidade}x{motivo}.");
         return true;
     }
 

@@ -17,7 +17,7 @@ public sealed class HudTests
     [Fact]
     public void Voltando_mostra_o_que_resta_arredondado_para_cima_e_a_barra_em_pixels()
     {
-        var e = EstadoHud.Calcular(voltando: true, segundosNoAnel: 17.2, segundosAlvo: 30, acelerando: false, velocidade: 1, alturaSaida: 1080);
+        var e = EstadoHud.Calcular(voltando: true, segundosNoAnel: 17.2, segundosAlvo: 30, alturaSaida: 1080);
 
         Assert.Equal(Indicador.Voltando, e.Indicador);
         Assert.Equal(18, e.Segundos);
@@ -31,7 +31,7 @@ public sealed class HudTests
     [InlineData(17.0000001, 17, 147)]
     public void Voltando_nos_extremos(double noAnel, int segundos, int barra)
     {
-        var e = EstadoHud.Calcular(true, noAnel, 30, false, 1, 1080);
+        var e = EstadoHud.Calcular(true, noAnel, 30, 1080);
 
         Assert.Equal(segundos, e.Segundos);
         Assert.Equal(barra, e.BarraPx);
@@ -40,22 +40,21 @@ public sealed class HudTests
     [Fact]
     public void A_barra_acompanha_a_resolucao_da_tela()
     {
-        Assert.Equal(173, EstadoHud.Calcular(true, 30, 30, false, 1, 720).BarraPx); // 260 × 720/1080
-        Assert.Equal(520, EstadoHud.Calcular(true, 30, 30, false, 1, 2160).BarraPx);
+        Assert.Equal(173, EstadoHud.Calcular(true, 30, 30, 720).BarraPx); // 260 × 720/1080
+        Assert.Equal(520, EstadoHud.Calcular(true, 30, 30, 2160).BarraPx);
     }
 
     [Fact]
     public void Rewind_tem_precedencia_e_sem_nada_segurado_nao_ha_pilula()
     {
-        Assert.Equal(Indicador.Voltando, EstadoHud.Calcular(true, 10, 30, true, 12, 1080).Indicador);
-        Assert.Equal(new EstadoHud(Indicador.Acelerando, 0, 0, 6, 1080), EstadoHud.Calcular(false, 10, 30, true, 6, 1080));
-        Assert.Equal(EstadoHud.Nenhum, EstadoHud.Calcular(false, 10, 30, false, 1, 1080));
-        Assert.Equal(EstadoHud.Nenhum, EstadoHud.Calcular(true, 10, 30, false, 1, 0));
+        Assert.Equal(Indicador.Voltando, EstadoHud.Calcular(true, 10, 30, 1080).Indicador);
+        Assert.Equal(EstadoHud.Nenhum, EstadoHud.Calcular(false, 10, 30, 1080));
+        Assert.Equal(EstadoHud.Nenhum, EstadoHud.Calcular(true, 10, 30, 0));
     }
 
     /// <summary>
     /// Aceite "redesenho só quando o valor muda": 10 s de rewind a 60 Hz (600 quadros) redesenham ~1 vez por pixel da
-    /// barra (87 px em 10 s), não a cada quadro; segurar o M2 5 s redesenha uma vez; nada segurado, nenhuma.
+    /// barra (87 px em 10 s), não a cada quadro; nada segurado, nenhuma (v20, T-162: o acelerar saiu da pílula, tem o chip).
     /// </summary>
     [Fact]
     public void Redesenha_so_quando_o_estado_muda()
@@ -63,13 +62,13 @@ public sealed class HudTests
         var c = new ControleRedesenho();
         for (var q = 0; q < 300; q++)
         {
-            Assert.False(c.Mudou(EstadoHud.Calcular(false, 30, 30, false, 1, 1080))); // jogando, sem pílula
+            Assert.False(c.Mudou(EstadoHud.Calcular(false, 30, 30, 1080))); // jogando, sem pílula
         }
         Assert.Equal(0, c.Redesenhos);
 
         for (var q = 0; q < 600; q++)
         {
-            c.Mudou(EstadoHud.Calcular(true, 30 - (q / 60.0), 30, false, 1, 1080)); // o anel esvazia a 1 s/s
+            c.Mudou(EstadoHud.Calcular(true, 30 - (q / 60.0), 30, 1080)); // o anel esvazia a 1 s/s
         }
         Assert.True(c.Redesenhos is >= 85 and <= 100, $"redesenhos: {c.Redesenhos}"); // ~87 pixels de barra + as viradas de segundo que não coincidem
 
@@ -77,9 +76,9 @@ public sealed class HudTests
         c.Mudou(EstadoHud.Nenhum); // soltou o M1
         for (var q = 0; q < 300; q++)
         {
-            c.Mudou(EstadoHud.Calcular(false, 20, 30, true, 12, 1080));
+            c.Mudou(EstadoHud.Calcular(false, 20, 30, 1080));
         }
-        Assert.Equal(antes + 1, c.Redesenhos);
+        Assert.Equal(antes, c.Redesenhos);
     }
 
     [Fact]
@@ -95,10 +94,10 @@ public sealed class HudTests
     {
         using var p = new PilulaSkia();
 
-        var a = p.Desenhar(new EstadoHud(Indicador.Voltando, 30, 260, 0, 1080));
+        var a = p.Desenhar(new EstadoHud(Indicador.Voltando, 30, 260, 1080));
         var largura30 = a.PilulaLargura;
         Assert.Equal(84, a.PilulaAltura);
-        var b = p.Desenhar(new EstadoHud(Indicador.Voltando, 7, 61, 0, 1080));
+        var b = p.Desenhar(new EstadoHud(Indicador.Voltando, 7, 61, 1080));
 
         Assert.Equal(largura30, b.PilulaLargura);
         Assert.InRange(b.PilulaLargura, 600, 900);
@@ -109,7 +108,7 @@ public sealed class HudTests
     public void Pilula_Voltando_vidro_barra_aurora_e_texto_claro()
     {
         using var p = new PilulaSkia();
-        var img = p.Desenhar(new EstadoHud(Indicador.Voltando, 18, 156, 0, 1080));
+        var img = p.Desenhar(new EstadoHud(Indicador.Voltando, 18, 156, 1080));
         var px = Pixels(img);
         Gravar(img, "voltando-1080.png");
 
@@ -138,40 +137,63 @@ public sealed class HudTests
         Assert.True(Ler(px, img, img.PilulaX + (img.PilulaLargura / 2), img.PilulaY + img.PilulaAltura + 30).A > 20);
     }
 
+    // ---- T-162: o chip do acelerar (V1 da T-161) ----
+
     [Fact]
-    public void Pilula_Acelerando_tem_a_velocidade_em_aurora()
+    public void Chip_do_acelerar_tem_as_medidas_da_especificacao()
     {
-        using var p = new PilulaSkia();
-        var img = p.Desenhar(new EstadoHud(Indicador.Acelerando, 0, 0, 12, 1080));
+        using var chip = new IndicadorAcelerarSkia();
+        var img = chip.Desenhar(2, 1080);
+        Gravar(img, "chip-2x-1080.png");
+
+        Assert.Equal(48, img.PilulaAltura);
+        Perto(88.5, img.PilulaLargura, 1); // medidas.json, a menos do arredondamento para o pixel
+        foreach (var v in new[] { 3, 4, 6, 8 })
+        {
+            Assert.Equal(img.PilulaLargura, chip.Largura(v, 1080)); // algarismos tabulares: de 2× a 9× não muda de largura
+        }
+        Perto(104.7, chip.Largura(12, 1080), 1);
+        Assert.Equal((44f, 56f), IndicadorAcelerarSkia.Posicao(1080)); // alto à esquerda, no topo da cola e dos avisos
+        Assert.Equal((29f, 37f), IndicadorAcelerarSkia.Posicao(720));
+        Assert.Equal("2×", IndicadorAcelerarSkia.Texto(2));
+    }
+
+    [Fact]
+    public void Chip_tem_icone_em_aurora_numero_branco_e_sombra_so_por_fora()
+    {
+        using var chip = new IndicadorAcelerarSkia();
+        var img = chip.Desenhar(12, 1080);
         var px = Pixels(img);
-        Gravar(img, "acelerando-1080.png");
+        Gravar(img, "chip-12x-1080.png");
 
         var aurora = 0;
-        for (var x = img.PilulaX + 80; x < img.PilulaX + 160; x++)
+        for (var x = img.PilulaX + 12; x < img.PilulaX + 34; x++)
         {
-            for (var y = img.PilulaY + 20; y < img.PilulaY + 64; y++)
+            for (var y = img.PilulaY + 13; y < img.PilulaY + 35; y++)
             {
                 var c = Ler(px, img, x, y);
                 if (c.A > 240 && c.B > 200 && c.R < 200)
                 {
-                    aurora++; // azul-ciano a violeta, nunca branco
+                    aurora++; // ▶▶ de ciano a violeta, nunca branco
                 }
             }
         }
-        Assert.True(aurora > 100, $"pixels aurora no 12×: {aurora}");
-        Assert.InRange(img.PilulaLargura, 650, 1000);
+        Assert.True(aurora > 60, $"pixels aurora no ícone: {aurora}");
+        Assert.Contains(Enumerable.Range(img.PilulaX + 44, 50), x => Enumerable.Range(img.PilulaY + 12, 24).Any(y => Ler(px, img, x, y) is { R: > 230, G: > 230, B: > 230 }));
+        Assert.True(Ler(px, img, img.PilulaX + (img.PilulaLargura / 2), img.PilulaY + img.PilulaAltura + 12).A > 10); // sombra embaixo
+        Assert.InRange(Ler(px, img, img.PilulaX + 40, img.PilulaY + 4).A, 0xB0, 0xFF); // vidro forte (#0E1422B8 + filete)
     }
 
     [Fact]
-    public void Pilula_escala_com_a_tela()
+    public void Chip_escala_com_a_tela()
     {
-        using var p = new PilulaSkia();
-        var p1080 = p.Desenhar(new EstadoHud(Indicador.Acelerando, 0, 0, 12, 1080)).PilulaLargura;
-        var img = p.Desenhar(new EstadoHud(Indicador.Acelerando, 0, 0, 12, 720));
+        using var chip = new IndicadorAcelerarSkia();
+        var w1080 = chip.Largura(4, 1080);
+        var img = chip.Desenhar(4, 720);
 
-        Assert.Equal(56, img.PilulaAltura);
-        Perto(p1080 * 2 / 3.0, img.PilulaLargura, 3);
-        Gravar(img, "acelerando-720.png");
+        Assert.Equal(32, img.PilulaAltura);
+        Perto(w1080 * 2 / 3.0, img.PilulaLargura, 2);
+        Gravar(img, "chip-4x-720.png");
     }
 
     private static readonly Arkyn.Core.Contrato.Ponte.Entrada[] ComboControle =
@@ -185,18 +207,18 @@ public sealed class HudTests
     public void Desfazer_cede_ao_rebobinar_e_a_marca_vai_em_pixels()
     {
         var desfazer = new Aviso("Slot 3 carregado", IconeAviso.Carregado, Desfazer: true);
-        var e = EstadoHud.Calcular(false, 0, 30, false, 1, 1080, desfazer, ComboControle);
+        var e = EstadoHud.Calcular(false, 0, 30, 1080, desfazer, ComboControle);
         Assert.Equal(Indicador.Aviso, e.Indicador);
         Assert.Same(ComboControle, e.Combo);
         Assert.Equal(8, AvisosHud.Duracao(desfazer));
         Assert.Equal(AvisosHud.DuracaoS, AvisosHud.Duracao(desfazer with { Desfazer = false }));
 
-        var voltando = EstadoHud.Calcular(true, 28, 30, false, 1, 1080, desfazer, ComboControle, segundosAteMarca: 26);
+        var voltando = EstadoHud.Calcular(true, 28, 30, 1080, desfazer, ComboControle, segundosAteMarca: 26);
         Assert.Equal(Indicador.Voltando, voltando.Indicador);
         Assert.Equal(225, voltando.MarcaPx); // 26 ÷ 30 × 260 = 225,3
-        Assert.Equal(-1, EstadoHud.Calcular(true, 28, 30, false, 1, 1080).MarcaPx);
-        Assert.Equal(Indicador.PodeSoltar, EstadoHud.Calcular(true, 25, 30, false, 1, 1080, podeSoltar: true).Indicador);
-        Assert.Equal(Indicador.Aviso, EstadoHud.Calcular(true, 25, 30, false, 1, 1080, new Aviso("Salvo no slot 3", IconeAviso.Salvo)).Indicador);
+        Assert.Equal(-1, EstadoHud.Calcular(true, 28, 30, 1080).MarcaPx);
+        Assert.Equal(Indicador.PodeSoltar, EstadoHud.Calcular(true, 25, 30, 1080, podeSoltar: true).Indicador);
+        Assert.Equal(Indicador.Aviso, EstadoHud.Calcular(true, 25, 30, 1080, new Aviso("Salvo no slot 3", IconeAviso.Salvo)).Indicador);
 
         var relogio = 0.0;
         var avisos = new AvisosHud(() => relogio);
@@ -211,24 +233,24 @@ public sealed class HudTests
     public void Pilula_do_desfazer_tem_o_divisor_e_o_combo_e_o_pode_soltar_o_visto_em_sucesso()
     {
         using var p = new PilulaSkia();
-        var so = p.Desenhar(new EstadoHud(Indicador.Aviso, 0, 0, 0, 1080, "Slot 3 carregado", IconeAviso.Carregado)).PilulaLargura;
-        var controle = p.Desenhar(new EstadoHud(Indicador.Aviso, 0, 0, 0, 1080, "Slot 3 carregado", IconeAviso.Carregado, ComboControle));
+        var so = p.Desenhar(new EstadoHud(Indicador.Aviso, 0, 0, 1080, "Slot 3 carregado", IconeAviso.Carregado)).PilulaLargura;
+        var controle = p.Desenhar(new EstadoHud(Indicador.Aviso, 0, 0, 1080, "Slot 3 carregado", IconeAviso.Carregado, ComboControle));
         Gravar(controle, "desfazer-controle-1080.png");
         Assert.Equal(84, controle.PilulaAltura);
         Assert.InRange(controle.PilulaLargura - so, 420, 560); // divisor + "Segure" + View + LT + "para desfazer"
 
-        var tecla = p.Desenhar(new EstadoHud(Indicador.Aviso, 0, 0, 0, 1080, "Slot 3 carregado", IconeAviso.Carregado,
+        var tecla = p.Desenhar(new EstadoHud(Indicador.Aviso, 0, 0, 1080, "Slot 3 carregado", IconeAviso.Carregado,
             [Arkyn.Core.Contrato.Ponte.Entrada.DeTecla("Backspace")]));
         Gravar(tecla, "desfazer-teclado-1080.png");
 
-        var solta = p.Desenhar(new EstadoHud(Indicador.PodeSoltar, 0, 0, 0, 1080));
+        var solta = p.Desenhar(new EstadoHud(Indicador.PodeSoltar, 0, 0, 1080));
         var px = Pixels(solta);
         Gravar(solta, "pode-soltar-1080.png");
         var y = solta.PilulaY + 42;
         var verde = Enumerable.Range(solta.PilulaX + 34, 30).Select(x => Ler(px, solta, x, y)).Count(c => c.G > 150 && c.R < 120 && c.A > 200);
         Assert.True(verde > 0, "o visto não saiu em sucesso");
 
-        var marca = p.Desenhar(new EstadoHud(Indicador.Voltando, 28, 243, 0, 1080, MarcaPx: 225));
+        var marca = p.Desenhar(new EstadoHud(Indicador.Voltando, 28, 243, 1080, MarcaPx: 225));
         Gravar(marca, "voltando-marca-1080.png");
     }
 

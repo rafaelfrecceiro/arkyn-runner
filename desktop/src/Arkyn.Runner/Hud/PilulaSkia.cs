@@ -15,13 +15,13 @@ namespace Arkyn.Runner.Hud;
 internal sealed class PilulaSkia : IDisposable
 {
     // Tokens do design.md em #RRGGBBAA (o SKColor.Parse lê #AARRGGBB: por isso os componentes à mão).
-    private static readonly SKColor CorTexto = new(0xF4, 0xF7, 0xFB);
+    internal static readonly SKColor CorTexto = new(0xF4, 0xF7, 0xFB);
     private static readonly SKColor CorVidroForte = new(0x0E, 0x14, 0x22, 0xB8);
     private static readonly SKColor CorVidroBorda = new(0xFF, 0xFF, 0xFF, 0x24);
     private static readonly SKColor CorVidro = new(0xFF, 0xFF, 0xFF, 0x14);
     private static readonly SKColor CorSombra = new(0x00, 0x00, 0x00, 0x99);
-    private static readonly SKColor Aurora1 = new(0x7F, 0xE0, 0xFF);
-    private static readonly SKColor Aurora2 = new(0xA9, 0x8B, 0xFF);
+    internal static readonly SKColor Aurora1 = new(0x7F, 0xE0, 0xFF);
+    internal static readonly SKColor Aurora2 = new(0xA9, 0x8B, 0xFF);
     private static readonly SKColor CorErro = new(0xFF, 0x6B, 0x7A); // (T-102) ícone das falhas
     private static readonly SKColor CorAlerta = new(0xFF, 0xC8, 0x57); // (T-102) ícone dos avisos
     private static readonly SKColor CorTextoSuave = new(0xC8, 0xD1, 0xE0); // (T-134) .dica
@@ -33,7 +33,7 @@ internal sealed class PilulaSkia : IDisposable
 
     /// <summary>Ícones do protótipo (app.js, <c>IC.rewind</c> e <c>IC.ff</c>), em viewBox 24×24.</summary>
     private static readonly SKPath IconeVoltar = SKPath.ParseSvgPathData("M11.5 6v12L3 12zM21 6v12l-8.5-6z");
-    private static readonly SKPath IconeAvancar = SKPath.ParseSvgPathData("M12.5 6v12L21 12zM3 6v12l8.5-6z");
+    internal static readonly SKPath IconeAvancar = SKPath.ParseSvgPathData("M12.5 6v12L21 12zM3 6v12l8.5-6z");
 
     /// <summary>
     /// (v7, T-096) Ícones das pílulas de aviso, em viewBox 24×24, no mesmo traço cheio dos de cima: disquete (salvo),
@@ -54,7 +54,6 @@ internal sealed class PilulaSkia : IDisposable
     };
 
     public const string TextoVoltando = "Rebobinando"; // T-136 (U-12): "Voltar" fica só para o B
-    public const string TextoAcelerando = "Acelerando · toque de novo para voltar a 1×";
 
     /// <summary>(T-134, 3A) A dica do desfazer: "Segure [combo] para desfazer".</summary>
     public const string TextoSegure = "Segure";
@@ -90,14 +89,13 @@ internal sealed class PilulaSkia : IDisposable
         var k = (float)e.Escala;
         using var fonte = Fonte(MedidasPilula.Texto * k);
         using var fonteNumero = Fonte(MedidasPilula.Numero * k);
-        using var fonteVelocidade = Fonte(MedidasPilula.Velocidade * k);
         var icone = MedidasPilula.Icone * k;
         var vao = MedidasPilula.Vao * k;
 
         // Larguras do conteúdo (flex com gap de 18 px).
         float conteudo;
         string texto, numero = "";
-        float larguraTexto, larguraNumero = 0, larguraVelocidade = 0, celula = 0;
+        float larguraTexto, larguraNumero = 0, celula = 0;
         if (e.Indicador == Indicador.Voltando)
         {
             texto = TextoVoltando;
@@ -108,13 +106,6 @@ internal sealed class PilulaSkia : IDisposable
             celula = MaiorAlgarismo(fonteNumero);
             larguraNumero = (Math.Max(2, numero.Length) * celula) + fonteNumero.MeasureText(" s");
             conteudo = icone + vao + larguraTexto + vao + (MedidasPilula.LarguraBarra * k) + vao + larguraNumero;
-        }
-        else if (e.Indicador == Indicador.Acelerando)
-        {
-            texto = TextoAcelerando;
-            larguraTexto = fonte.MeasureText(texto);
-            larguraVelocidade = fonteVelocidade.MeasureText(Velocidade(e.Velocidade));
-            conteudo = icone + vao + larguraVelocidade + vao + larguraTexto;
         }
         else if (e.Indicador == Indicador.PodeSoltar)
         {
@@ -173,7 +164,6 @@ internal sealed class PilulaSkia : IDisposable
         var desenho = e.Indicador switch
         {
             Indicador.Voltando => IconeVoltar,
-            Indicador.Acelerando => IconeAvancar,
             Indicador.PodeSoltar => IconeOk,
             _ => IconesAviso[e.Icone],
         };
@@ -229,19 +219,13 @@ internal sealed class PilulaSkia : IDisposable
                 }
             }
         }
-        else if (e.Indicador == Indicador.Voltando)
+        else
         {
             canvas.DrawText(texto, x, Linha(fonte, cy), SKTextAlign.Left, fonte, tinta);
             x += larguraTexto + vao;
             DesenharBarra(canvas, x, cy, k, e.BarraPx, e.MarcaPx);
             x += (MedidasPilula.LarguraBarra * k) + vao;
             DesenharNumero(canvas, numero, x, Linha(fonteNumero, cy), larguraNumero, fonteNumero, tinta);
-        }
-        else
-        {
-            DesenharVelocidade(canvas, Velocidade(e.Velocidade), x, cy, larguraVelocidade, fonteVelocidade);
-            x += larguraVelocidade + vao;
-            canvas.DrawText(texto, x, Linha(fonte, cy), SKTextAlign.Left, fonte, tinta);
         }
         canvas.Flush();
         return new ImagemPilula(bitmap.GetPixels(), bitmap.Width, bitmap.Height, bitmap.RowBytes, mx, mt, w, h);
@@ -265,8 +249,6 @@ internal sealed class PilulaSkia : IDisposable
         return caminho;
     }
 
-    private static string Velocidade(int v) => v.ToString(CultureInfo.InvariantCulture) + "×";
-
     private SKFont Fonte(float tamanho) => new(_sora, tamanho)
     {
         Edging = SKFontEdging.Antialias, // tons de cinza: a textura é composta sobre qualquer fundo
@@ -285,7 +267,7 @@ internal sealed class PilulaSkia : IDisposable
     }
 
     /// <summary>Linha de base que centraliza a caixa da linha na altura (como o <c>align-items: center</c>).</summary>
-    private static float Linha(SKFont fonte, float cy)
+    internal static float Linha(SKFont fonte, float cy)
     {
         var m = fonte.Metrics;
         return cy - ((m.Ascent + m.Descent) / 2);
@@ -302,17 +284,21 @@ internal sealed class PilulaSkia : IDisposable
     }
 
     /// <summary>Sombra de fora: no CSS, o <c>box-shadow</c> não aparece por baixo do vidro translúcido.</summary>
-    internal static void DesenharSombra(SKCanvas canvas, SKRoundRect pilula, float k)
+    internal static void DesenharSombra(SKCanvas canvas, SKRoundRect pilula, float k) =>
+        DesenharSombra(canvas, pilula, k, MedidasPilula.SombraY, MedidasPilula.SombraSigma, MedidasPilula.SombraEncolhe);
+
+    /// <summary>(T-162) A mesma sombra com outros números (o chip do acelerar: <c>0 12px 32px −10px</c>).</summary>
+    internal static void DesenharSombra(SKCanvas canvas, SKRoundRect pilula, float k, float y, float sigma, float encolhimento)
     {
-        var encolhe = MedidasPilula.SombraEncolhe * k;
+        var encolhe = encolhimento * k;
         var r = pilula.Rect;
         var sombra = new SKRect(r.Left + encolhe, r.Top + encolhe, r.Right - encolhe, r.Bottom - encolhe);
-        sombra.Offset(0, MedidasPilula.SombraY * k);
+        sombra.Offset(0, y * k);
         using var tinta = new SKPaint
         {
             Color = CorSombra,
             IsAntialias = true,
-            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, MedidasPilula.SombraSigma * k),
+            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, sigma * k),
         };
         canvas.Save();
         canvas.ClipRoundRect(pilula, SKClipOperation.Difference, antialias: true);
@@ -421,22 +407,6 @@ internal sealed class PilulaSkia : IDisposable
     /// <summary>"18 s" alinhado à direita no campo reservado (a largura de dois algarismos mais o " s").</summary>
     private static void DesenharNumero(SKCanvas canvas, string numero, float x, float linha, float campo, SKFont fonte, SKPaint tinta) =>
         canvas.DrawText(numero + " s", x + campo, linha, SKTextAlign.Right, fonte, tinta);
-
-    /// <summary><c>.vel</c>: texto em gradiente aurora a 135° sobre a caixa do elemento (linha de 1,35 em).</summary>
-    private static void DesenharVelocidade(SKCanvas canvas, string texto, float x, float cy, float largura, SKFont fonte)
-    {
-        var altura = fonte.Size * 1.35f;
-        var centro = new SKPoint(x + (largura / 2), cy);
-        var meio = (largura + altura) * MathF.Sqrt(0.5f) / 2; // metade da linha do gradiente CSS a 135°
-        var passo = meio * MathF.Sqrt(0.5f);
-        using var tinta = new SKPaint
-        {
-            IsAntialias = true,
-            Shader = SKShader.CreateLinearGradient(
-                new SKPoint(centro.X - passo, centro.Y - passo), new SKPoint(centro.X + passo, centro.Y + passo), [Aurora1, Aurora2], SKShaderTileMode.Clamp),
-        };
-        canvas.DrawText(texto, x, Linha(fonte, cy), SKTextAlign.Left, fonte, tinta);
-    }
 
     public void Dispose()
     {

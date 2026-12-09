@@ -40,6 +40,8 @@ public enum GrupoSistema { Retro, Moderno }
 /// <param name="Extensoes">Minúsculas, com ponto.</param>
 /// <param name="Rewind">Obrigatório quando <c>Recursos.Rewind</c>; ausente quando não há rewind.</param>
 /// <param name="Dats">Nomes dos DATs do libretro-database que alimentam o índice de identificação (T-016).</param>
+/// <param name="Entrada">(v20, contrato v10, T-159) O controle que o sistema emula (§6.3): sem analógico, o Runner faz do
+/// analógico esquerdo um direcional.</param>
 public sealed record SistemaCatalogo(
     SistemaId Id,
     string Nome,
@@ -53,6 +55,7 @@ public sealed record SistemaCatalogo(
     int ScreenscraperId,
     string ThumbnailsNome,
     IReadOnlyList<string> Dats,
+    EntradaCatalogo Entrada,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RewindCatalogo? Rewind = null)
 {
     public bool ExigeBios => Bios.Any(b => b.Obrigatoria);
@@ -79,6 +82,15 @@ public sealed record NucleoCatalogo(
 
 /// <param name="Md5">MD5 aceitos (hexadecimal minúsculo); a BIOS só conta como presente se bater com um deles (RN-06).</param>
 public sealed record BiosCatalogo(string Arquivo, IReadOnlyList<string> Md5, bool Obrigatoria);
+
+/// <summary>(v20, contrato v10, T-159; DU-37a) O controle emulado na porta 1 (§6.3).</summary>
+/// <param name="Analogico">O controle emulado tem analógico: falso nos cartuchos (o Runner faz do analógico esquerdo um
+/// direcional, §6.4); verdadeiro no PS1, que emula o DualShock. Obrigatório em todo sistema.</param>
+/// <param name="Dispositivo">Nome do tipo de controle que o Runner pede ao núcleo (procurado, sem caixa, nas descrições do
+/// <c>SET_CONTROLLER_INFO</c>); no PS1, <c>"dualshock"</c>. Ausente = o padrão do núcleo.</param>
+public sealed record EntradaCatalogo(
+    bool Analogico,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Dispositivo = null);
 
 /// <param name="IntervaloQuadros">Captura do anel a cada N quadros (T-006: 1 nos 8/16 bits e no GBA, 2 no PS1).</param>
 public sealed record RewindCatalogo(int IntervaloQuadros);

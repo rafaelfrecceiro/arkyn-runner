@@ -9,7 +9,13 @@ namespace Arkyn.Runner.Libretro;
 /// <summary>Núcleo ausente ou inválido (código de saída 10).</summary>
 internal sealed class NucleoInvalidoException(string mensagem, Exception? interna = null) : Exception(mensagem, interna);
 
-internal sealed record ConfigNucleo(string PastaSistema, string PastaSaves, IReadOnlyDictionary<string, string>? Opcoes = null, double HzTela = 60);
+/// <param name="Dispositivo">(v10, T-159) <c>entrada.dispositivo</c> do pedido: o tipo de controle pedido na porta 1
+/// (<c>"dualshock"</c> no PS1); nulo = o padrão (RetroPad).</param>
+internal sealed record ConfigNucleo(string PastaSistema, string PastaSaves, IReadOnlyDictionary<string, string>? Opcoes = null, double HzTela = 60,
+    string? Dispositivo = null);
+
+/// <summary>Um tipo de controle que o núcleo publica numa porta (<c>retro_controller_description</c>).</summary>
+internal readonly record struct DescricaoControle(string Nome, uint Id);
 
 /// <summary>
 /// Host de um núcleo libretro carregado com <see cref="NativeLibrary"/>. Os callbacks da API são estáticos
@@ -83,6 +89,9 @@ internal sealed unsafe class Nucleo : IDisposable
     public FormatoPixel Formato { get; private set; } = FormatoPixel.Rgb1555;
     public ulong QuirksSerializacao { get; private set; }
     public IEntradaRetroPad? Entrada { get; set; }
+
+    /// <summary>(T-159) Os tipos de controle que o núcleo publicou para a porta 1 em <c>SET_CONTROLLER_INFO</c> (vazio se não publicou).</summary>
+    public IReadOnlyList<DescricaoControle> ControlesPorta1 { get; private set; } = [];
 
     /// <summary>
     /// (T-117) A interface de discos que o núcleo registrou: a estendida, ou a antiga como reserva. Nula em núcleo de
@@ -199,6 +208,17 @@ internal sealed unsafe class Nucleo : IDisposable
             info.Size = (nuint)bytes.Length;
         }
         Log.Info($"ROM: {(_rom.Dados is null ? "pelo caminho" : $"em memória ({_rom.Dados.Length:N0} bytes)")} · {_rom.Caminho}");
+        // (v10, T-159) O dispositivo pedido vai antes do retro_load_game (§6.3) e de novo depois: o PCSX ReARMed volta todas
+        // as portas para o controle padrão dentro do retro_load_game, e só o pedido de depois vale nele (como no RetroArch).
+        var dispositivo = EscolherDispositivo(ControlesPorta1, _config.Dispositivo, out var aviso);
+        if (aviso is not null)
+        {
+            Log.Aviso(aviso);
+        }
+        if (dispositivo is { } antes)
+        {
+            _setControllerPortDevice(0, antes.Id);
+        }
         if (_loadGame(&info) == 0)
         {
             return false;
@@ -210,9 +230,44 @@ internal sealed unsafe class Nucleo : IDisposable
         Av = av;
         var g = av.Geometry;
         _quadro = new byte[g.MaxWidth * g.MaxHeight * 4];
-        _setControllerPortDevice(0, Retro.DispositivoJoypad);
+        _setControllerPortDevice(0, dispositivo?.Id ?? Retro.DispositivoJoypad);
+        if (dispositivo is { } d)
+        {
+            Log.Info($"Controle na porta 1: {d.Nome} (dispositivo {d.Id}).");
+        }
         Log.Info($"Jogo carregado: {g.BaseWidth}x{g.BaseHeight} (máx {g.MaxWidth}x{g.MaxHeight}, aspecto {g.AspectRatio:0.###}), {av.Timing.Fps:0.####} fps, {av.Timing.SampleRate:0.##} Hz, pixel {Formato}");
         return true;
+    }
+
+    /// <summary>
+    /// (T-159) O tipo de controle pedido entre os que o núcleo publica na porta 1: o nome igual (sem caixa) e, na falta, o
+    /// que contém o nome. Nulo = o padrão (RetroPad); pedido que o núcleo não publica devolve nulo e o <paramref name="aviso"/>.
+    /// </summary>
+    internal static DescricaoControle? EscolherDispositivo(IReadOnlyList<DescricaoControle> publicados, string? pedido, out string? aviso)
+    {
+        aviso = null;
+        if (string.IsNullOrWhiteSpace(pedido))
+        {
+            return null;
+        }
+        foreach (var d in publicados)
+        {
+            if (string.Equals(d.Nome, pedido, StringComparison.OrdinalIgnoreCase))
+            {
+                return d;
+            }
+        }
+        foreach (var d in publicados)
+        {
+            if (d.Nome.Contains(pedido, StringComparison.OrdinalIgnoreCase))
+            {
+                return d;
+            }
+        }
+        aviso = publicados.Count == 0
+            ? $"Controle \"{pedido}\" pedido, mas o núcleo não publica tipos de controle: fica o padrão do núcleo."
+            : $"Controle \"{pedido}\" pedido, mas o núcleo só publica {string.Join(", ", publicados.Select(x => x.Nome))} na porta 1: fica o padrão do núcleo.";
+        return null;
     }
 
     public void Rodar() => _run();
@@ -291,6 +346,28 @@ internal sealed unsafe class Nucleo : IDisposable
         Atual = null;
     }
 
+    /// <summary>
+    /// <c>SET_CONTROLLER_INFO</c>: um <c>retro_controller_info</c> por porta, terminado por um com <c>types</c> nulo. Só a
+    /// porta 1 interessa (o Arkyn tem um jogador).
+    /// </summary>
+    private static List<DescricaoControle> LerControlesPorta1(RetroControllerInfo* info)
+    {
+        var lista = new List<DescricaoControle>();
+        if (info == null || info->Types == null)
+        {
+            return lista;
+        }
+        for (var i = 0u; i < info->NumTypes && i < 64; i++)
+        {
+            var d = info->Types[i];
+            if (Marshal.PtrToStringUTF8((nint)d.Desc) is { Length: > 0 } nome)
+            {
+                lista.Add(new DescricaoControle(nome, d.Id));
+            }
+        }
+        return lista;
+    }
+
     private nint Exportacao(string nome) =>
         NativeLibrary.TryGetExport(_lib, nome, out var p) ? p : throw new EntryPointNotFoundException($"O núcleo não exporta {nome}.");
 
@@ -315,9 +392,11 @@ internal sealed unsafe class Nucleo : IDisposable
             case ComandosAmbiente.GetFastforwarding:
                 *(byte*)dados = 0;
                 return true;
+            case ComandosAmbiente.SetControllerInfo:
+                ControlesPorta1 = LerControlesPorta1((RetroControllerInfo*)dados);
+                return true;
             case ComandosAmbiente.SetPerformanceLevel:
             case ComandosAmbiente.SetInputDescriptors:
-            case ComandosAmbiente.SetControllerInfo:
             case ComandosAmbiente.SetSubsystemInfo:
             case ComandosAmbiente.SetMemoryMaps:
             case ComandosAmbiente.SetCoreOptionsDisplay:
