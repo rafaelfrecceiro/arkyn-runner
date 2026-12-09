@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Arkyn.Core.Contrato.Ponte;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
@@ -12,7 +13,20 @@ namespace Arkyn.Core.Identificacao;
 /// <param name="NomeDat">Nome completo do DAT, com região e versão.</param>
 /// <param name="Regiao">Região como o DAT escreve (<c>USA</c>, <c>Japan</c>, <c>USA / Europe</c>), ou null.</param>
 /// <param name="Base">DAT de origem (<c>Nintendo - Game Boy Color</c>): é também o nome do repositório do libretro-thumbnails.</param>
-public sealed record ItemDat(SistemaId Sistema, string Nome, string NomeDat, string? Regiao, string? Serial, string Base);
+/// <param name="Metadados">(T-110) Ano, gênero, desenvolvedora e jogadores dos <c>metadat</c> do libretro-database;
+/// nulo quando o <c>metadat</c> não diz nada do jogo.</param>
+public sealed record ItemDat(
+    SistemaId Sistema, string Nome, string NomeDat, string? Regiao, string? Serial, string Base, MetadadosDat? Metadados = null);
+
+/// <summary>
+/// (T-110, tecnico.md §4.7) O que o <c>metadat</c> do libretro-database diz do jogo. <see cref="Genero"/> já vem
+/// normalizado (um dos <see cref="Generos.Todos"/>) ou nulo; nunca o rótulo cru da fonte.
+/// </summary>
+/// <param name="Jogadores">Máximo de jogadores (<c>maxusers</c>/<c>users</c>), ≥ 1.</param>
+public sealed record MetadadosDat(int? Ano, string? Genero, string? Desenvolvedora, int? Jogadores)
+{
+    public static readonly MetadadosDat Vazio = new(null, null, null, null);
+}
 
 /// <summary>
 /// Índice de identificação offline (ADR-007): <c>crc32+tamanho</c> → jogo nos DATs No-Intro e
@@ -25,8 +39,17 @@ public sealed class IndiceIdentificacao : IDisposable
 {
     public const string Recurso = "Arkyn.Core.Identificacao.identificacao.db";
 
-    /// <summary>Versão do esquema; a ferramenta grava em <c>meta.esquema</c>.</summary>
-    public const int Esquema = 1;
+    /// <summary>Versão do esquema; a ferramenta grava em <c>meta.esquema</c>. (T-110) 2: metadados no <c>jogo</c>.</summary>
+    public const int Esquema = 2;
+
+    /// <summary>(T-110) Chave do <c>meta</c> com os rótulos de gênero fora do mapa (JSON: rótulo → entradas).</summary>
+    public const string MetaGenerosDesconhecidos = "generos_desconhecidos";
+
+    /// <summary>As colunas que <see cref="Um"/> lê, na ordem.</summary>
+    private const string Colunas = """
+        b.sistema, j.nome, j.regiao, j.serial, b.nome, j.ano, j.genero, d.nome, j.jogadores FROM jogo j
+        JOIN base b ON b.id = j.base LEFT JOIN desenvolvedora d ON d.id = j.desenvolvedora
+        """;
 
     private const int SqliteDeserializeFreeOnClose = 1;
     private const int SqliteDeserializeReadOnly = 4;
@@ -85,20 +108,34 @@ public sealed class IndiceIdentificacao : IDisposable
     /// <summary>Jogo pelo CRC32 do conteúdo (sem cabeçalho iNES nem de copiadora) e pelo tamanho desse conteúdo.</summary>
     /// <param name="sistema">Restringe aos DATs do sistema; null procura em todos (extensão ambígua).</param>
     public ItemDat? PorCrc(uint crc32, long tamanho, SistemaId? sistema = null) =>
-        Um("""
-            SELECT b.sistema, j.nome, j.regiao, j.serial, b.nome FROM rom r
-            JOIN jogo j ON j.id = r.jogo JOIN base b ON b.id = j.base
+        Um($"""
+            SELECT {Colunas}
+            JOIN rom r ON r.jogo = j.id
             WHERE r.crc32 = $crc AND r.tamanho = $tamanho AND ($sistema IS NULL OR b.sistema = $sistema)
             ORDER BY r.rowid LIMIT 1
             """,
             ("$crc", (long)crc32), ("$tamanho", tamanho), ("$sistema", Texto(sistema)));
 
+    /// <summary>
+    /// (T-110) Jogo pelo CRC32 sem o tamanho, só no sistema dado: a passada que preenche os metadados dos jogos já
+    /// gravados tem o <c>jogo.crc32</c>, mas não o tamanho do conteúdo. Mesmo CRC com tamanhos diferentes é raro; vale o
+    /// primeiro do DAT.
+    /// </summary>
+    public ItemDat? PorCrcNoSistema(uint crc32, SistemaId sistema) =>
+        Um($"""
+            SELECT {Colunas}
+            JOIN rom r ON r.jogo = j.id
+            WHERE r.crc32 = $crc AND b.sistema = $sistema
+            ORDER BY r.rowid LIMIT 1
+            """,
+            ("$crc", (long)crc32), ("$sistema", Texto(sistema)));
+
     /// <summary>Jogo de PS1 pelo serial, em qualquer forma (<c>SLUS-00594</c>, <c>SLUS_005.94;1</c>).</summary>
     public ItemDat? PorSerial(string serial) =>
         Normalizacao.ChaveSerial(serial) is { } chave
-            ? Um("""
-                SELECT b.sistema, j.nome, j.regiao, j.serial, b.nome FROM serial s
-                JOIN jogo j ON j.id = s.jogo JOIN base b ON b.id = j.base
+            ? Um($"""
+                SELECT {Colunas}
+                JOIN serial s ON s.jogo = j.id
                 WHERE s.chave = $chave
                 """, ("$chave", chave))
             : null;
@@ -118,9 +155,9 @@ public sealed class IndiceIdentificacao : IDisposable
             var chave = Normalizacao.ChaveNome(nome);
             return chave.Length == 0 || !tentadas.Add(chave)
                 ? null
-                : Um("""
-                    SELECT b.sistema, j.nome, j.regiao, j.serial, b.nome FROM nome n
-                    JOIN jogo j ON j.id = n.jogo JOIN base b ON b.id = j.base
+                : Um($"""
+                    SELECT {Colunas}
+                    JOIN nome n ON n.jogo = j.id
                     WHERE n.sistema = $sistema AND n.chave = $chave
                     """, ("$sistema", Texto(sistema)), ("$chave", chave));
         }
@@ -140,10 +177,44 @@ public sealed class IndiceIdentificacao : IDisposable
         return null;
     }
 
+    /// <summary>
+    /// (T-110, §4.7 regra 4) Os rótulos de gênero dos <c>metadat</c> que o mapa de <see cref="Generos"/> não conhecia
+    /// quando o índice foi gerado, com quantas entradas os usam. Rótulo composto conta por parte.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> RotulosDesconhecidos() =>
+        MetaTravada(MetaGenerosDesconhecidos) is { } json
+            ? JsonSerializer.Deserialize<Dictionary<string, int>>(json) ?? []
+            : new Dictionary<string, int>();
+
+    /// <summary>Os gêneros distintos gravados no índice (para o teste de que todos são da lista).</summary>
+    internal IReadOnlyList<string> GenerosGravados()
+    {
+        lock (_trava)
+        {
+            using var cmd = _conexao.CreateCommand();
+            cmd.CommandText = "SELECT DISTINCT genero FROM jogo WHERE genero IS NOT NULL ORDER BY genero";
+            using var r = cmd.ExecuteReader();
+            var generos = new List<string>();
+            while (r.Read())
+            {
+                generos.Add(r.GetString(0));
+            }
+            return generos;
+        }
+    }
+
     public void Dispose() => _conexao.Dispose();
 
     private static object Texto(SistemaId? sistema) =>
         sistema is { } s ? s.ToString().ToLowerInvariant() : DBNull.Value;
+
+    private string? MetaTravada(string chave)
+    {
+        lock (_trava)
+        {
+            return Meta(chave);
+        }
+    }
 
     private string? Meta(string chave)
     {
@@ -169,13 +240,19 @@ public sealed class IndiceIdentificacao : IDisposable
                 return null;
             }
             var nomeDat = r.GetString(1);
+            var metadados = new MetadadosDat(
+                r.IsDBNull(5) ? null : r.GetInt32(5),
+                r.IsDBNull(6) ? null : r.GetString(6),
+                r.IsDBNull(7) ? null : r.GetString(7),
+                r.IsDBNull(8) ? null : r.GetInt32(8));
             return new ItemDat(
                 Enum.Parse<SistemaId>(r.GetString(0), ignoreCase: true),
                 Normalizacao.NomeExibicao(nomeDat),
                 nomeDat,
                 r.IsDBNull(2) ? null : r.GetString(2),
                 r.IsDBNull(3) ? null : r.GetString(3),
-                r.GetString(4));
+                r.GetString(4),
+                metadados == MetadadosDat.Vazio ? null : metadados);
         }
     }
 }

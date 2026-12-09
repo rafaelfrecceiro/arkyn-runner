@@ -66,6 +66,12 @@ public sealed class ConferenciaBios(IPastaBios pasta)
         return null;
     }
 
+    /// <summary>
+    /// Esquece o MD5 guardado de um arquivo (T-143: o <c>bios.importar</c> acabou de trocá-lo). A data de gravação já
+    /// mudaria a chave, mas não dependemos da resolução do relógio do disco.
+    /// </summary>
+    public void Esquecer(string caminho) => _md5s.TryRemove(Path.GetFullPath(caminho), out _);
+
     private SituacaoBios Situacao(BiosCatalogo bios, string pastaAgora)
     {
         if (string.IsNullOrWhiteSpace(pastaAgora))

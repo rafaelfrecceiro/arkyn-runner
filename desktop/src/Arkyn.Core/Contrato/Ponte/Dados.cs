@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Arkyn.Core.Identificacao;
 
 namespace Arkyn.Core.Contrato.Ponte;
 
@@ -32,11 +33,28 @@ public enum Identificacao { Dat, Serial, Nome, Manual, Nao }
 
 public sealed record ArteJogo(bool Capa, bool Fundo, bool Logo, int Telas, int Versao);
 
-/// <summary><c>Cor</c> é o hex dominante da arte, ou null sem arte.</summary>
+/// <summary>
+/// <c>Cor</c> é o hex dominante da arte, ou null sem arte. v9: <c>Genero</c> é um nome de
+/// <see cref="Arkyn.Core.Identificacao.Generos.Todos"/> (o Shell passa pelo <c>Generos.Normalizar</c>) ou null;
+/// <c>Jogadores</c> é o máximo de jogadores (≥ 1) ou null sem o dado.
+/// </summary>
 public sealed record JogoResumo(
-    long Id, SistemaId Sistema, string Nome, string Chave, string? Regiao, int? Ano, string? Genero, string? Cor,
+    long Id, SistemaId Sistema, string Nome, string Chave, string? Regiao, int? Ano, string? Genero, int? Jogadores, string? Cor,
     ArteJogo Arte, long TempoS, DateTimeOffset? UltimaVez, int Vezes, IReadOnlyList<long> Tags,
-    Identificacao Identificacao, bool TemAuto);
+    Identificacao Identificacao, bool TemAuto) : IJsonOnDeserialized
+{
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if (Genero is not null && !Generos.Todos.Contains(Genero, StringComparer.Ordinal))
+        {
+            throw new JsonException($"'{Genero}' não é um gênero da lista do contrato v9.");
+        }
+        if (Jogadores is < 1)
+        {
+            throw new JsonException("jogadores é um inteiro ≥ 1 ou null.");
+        }
+    }
+}
 
 /// <summary>
 /// Slot de save: <c>Numero</c> é 1..10 ou <c>'auto'</c>; <c>Miniatura</c> é uma URL em <c>saves.arkyn</c>;
@@ -216,10 +234,25 @@ public sealed record Controles(
         De(f => f == funcao ? atalhos : Atalhos(f), ToqueAbrePainel);
 }
 
-public sealed record Config(
-    int VolumeSons, int VolumeMusica, int VolumeJogos, bool SonsLigados, bool MusicaLigada, string PastaBios, string VpsUrl, Controles Controles);
+/// <summary>v9 (V-27): <c>reduzidas</c> = sem deriva do fundo, sem vídeo automático e transições curtas; vale na hora.</summary>
+[JsonConverter(typeof(EnumCamel<Animacoes>))]
+public enum Animacoes { Completas, Reduzidas }
 
-/// <summary><c>Partial&lt;Config&gt;</c> só no primeiro nível: <c>Controles</c>, se vier, vem inteiro.</summary>
+/// <summary>
+/// v9 (§4.6): <c>Pasta</c> nula = backup desligado; <c>Copias</c> de 3 a 30 (a validação é do <c>ServicoConfig</c>).
+/// Vale na próxima oportunidade de cópia; vai inteiro no <c>config.gravar</c>.
+/// </summary>
+public sealed record ConfigBackup(string? Pasta, bool AoSairDoJogo, bool Diario, int Copias);
+
+/// <summary>
+/// v9: sem o <c>vpsUrl</c> (A-06): o servidor fica só no <c>config.json</c> e no <c>ARKYN_VPS_URL</c>
+/// (<c>IConfigArkyn.VpsUrl</c>, fora da ponte); entram <c>Animacoes</c> e <c>Backup</c>.
+/// </summary>
+public sealed record Config(
+    int VolumeSons, int VolumeMusica, int VolumeJogos, bool SonsLigados, bool MusicaLigada, string PastaBios,
+    Animacoes Animacoes, ConfigBackup Backup, Controles Controles);
+
+/// <summary><c>Partial&lt;Config&gt;</c> só no primeiro nível: <c>Controles</c> e <c>Backup</c>, se vierem, vêm inteiros.</summary>
 public sealed record ConfigParcial(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? VolumeSons = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? VolumeMusica = null,
@@ -227,5 +260,6 @@ public sealed record ConfigParcial(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? SonsLigados = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? MusicaLigada = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PastaBios = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? VpsUrl = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Animacoes? Animacoes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConfigBackup? Backup = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Controles? Controles = null);

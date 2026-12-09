@@ -29,6 +29,8 @@ public enum CodigoErro
     SaveIncompativel,
     DiscoCheio,
     Interno,
+    /// <summary>v9: pasta fora do alcance agora (disco desconectado, OneDrive fora): backup e BIOS.</summary>
+    PastaInacessivel,
 }
 
 /// <summary>O erro único da ponte: <c>mensagem</c> já em pt-BR, pronta para a tela.</summary>

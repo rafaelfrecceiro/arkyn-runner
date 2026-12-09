@@ -47,6 +47,10 @@ public sealed class EnumCamel<T>() : EnumEstrito<T>(JsonNamingPolicy.CamelCase)
 public sealed class EnumMaiusculo<T>() : EnumEstrito<T>(JsonNamingPolicy.SnakeCaseUpper)
     where T : struct, Enum;
 
+/// <summary>Enum como texto em minúsculas com hífen (<c>AntesDeRestaurar</c> → <c>"antes-de-restaurar"</c>, v9). Estrito.</summary>
+public sealed class EnumKebab<T>() : EnumEstrito<T>(JsonNamingPolicy.KebabCaseLower)
+    where T : struct, Enum;
+
 /// <summary>Enum como texto em MAIÚSCULAS sem separador (<c>LeftTrigger</c> → <c>"LEFTTRIGGER"</c>, nomes da SDL3). Estrito.</summary>
 public sealed class EnumMaiusculoJunto<T>() : EnumEstrito<T>(new PoliticaMaiusculaJunta())
     where T : struct, Enum

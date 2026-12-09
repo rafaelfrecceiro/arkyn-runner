@@ -46,30 +46,25 @@ using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
 http.DefaultRequestHeaders.UserAgent.ParseAdd("Arkyn.Dats/1");
 
 var lidos = new List<DatLido>();
-var hashesNovos = new Dictionary<string, string>();
+var hashesNovos = new Dictionary<string, string>(StringComparer.Ordinal); // caminho no repositório → SHA-256
 foreach (var dat in manifesto.Dats)
 {
-    var local = Path.Combine(cache, dat.Nome + ".dat");
-    if (!File.Exists(local))
-    {
-        var url = $"https://raw.githubusercontent.com/{manifesto.Repositorio}/{manifesto.Commit}/{Uri.EscapeDataString(dat.Caminho).Replace("%2F", "/", StringComparison.Ordinal)}";
-        Console.WriteLine($"baixando {url}");
-        var bytes = await http.GetByteArrayAsync(url);
-        await File.WriteAllBytesAsync(local + ".tmp", bytes);
-        File.Move(local + ".tmp", local, overwrite: true);
-    }
-    var sha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(local)));
-    hashesNovos[dat.Nome] = sha;
-    if (sha != dat.Sha256 && !aceitarHashes)
-    {
-        File.Delete(local);
-        throw new InvalidDataException($"{dat.Nome}: SHA-256 {sha} diferente do manifesto ({dat.Sha256}). Commit trocado? Rode com --aceitar-hashes.");
-    }
+    var local = await BaixarAsync(dat.Caminho, dat.Sha256, Path.Combine(cache, dat.Nome + ".dat"));
     using var leitor = new StreamReader(local);
     var jogos = LeitorDat.Ler(leitor).ToList();
     var indice = dat.Indice switch { "crc" => TipoIndice.Crc, "serial" => TipoIndice.Serial, _ => throw new InvalidDataException($"{dat.Nome}: indice \"{dat.Indice}\" desconhecido (crc ou serial).") };
-    lidos.Add(new DatLido(dat.Nome, sistemaDoDat[dat.Nome], indice, (dat.IgnorarExtensoes ?? []).ToHashSet(), jogos));
-    Console.WriteLine($"{dat.Nome}: {jogos.Count} jogos ({sistemaDoDat[dat.Nome].ToString().ToLowerInvariant()}, índice {dat.Indice})");
+    // (T-110) Gênero, ano, desenvolvedora e jogadores: metadat/<campo>/<sistema>.dat nos cartuchos, pelo CRC32;
+    // metadat/Sony - PlayStation.dat no PS1, pelo serial (tecnico.md §4.7).
+    var metadados = new List<MetadadoDat>();
+    foreach (var meta in dat.Metadados ?? [])
+    {
+        var arquivo = await BaixarAsync(meta.Caminho, meta.Sha256, Path.Combine(cache, meta.Caminho.Replace('/', Path.DirectorySeparatorChar)));
+        using var leitorMeta = new StreamReader(arquivo);
+        metadados.AddRange(LeitorDat.LerMetadados(leitorMeta));
+    }
+    var lido = new DatLido(dat.Nome, sistemaDoDat[dat.Nome], indice, (dat.IgnorarExtensoes ?? []).ToHashSet(), jogos, metadados);
+    lidos.Add(lido);
+    Console.WriteLine($"{dat.Nome}: {jogos.Count} jogos ({sistemaDoDat[dat.Nome].ToString().ToLowerInvariant()}, índice {dat.Indice}), {metadados.Count} entradas de metadat");
 }
 
 // Ordem do catálogo, para o arquivo sair igual em qualquer máquina.
@@ -85,7 +80,11 @@ if (aceitarHashes)
     var json = JsonNode.Parse(File.ReadAllText(caminhoManifesto))!;
     foreach (var d in json["dats"]!.AsArray())
     {
-        d!["sha256"] = hashesNovos[d["nome"]!.GetValue<string>()];
+        d!["sha256"] = hashesNovos[d["caminho"]!.GetValue<string>()];
+        foreach (var m in d["metadados"]?.AsArray() ?? [])
+        {
+            m!["sha256"] = hashesNovos[m["caminho"]!.GetValue<string>()];
+        }
     }
     File.WriteAllText(caminhoManifesto, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
     Console.WriteLine("dats.json atualizado com os SHA-256 do commit novo.");
@@ -95,10 +94,37 @@ if (aceitarHashes)
 var gerado = File.ReadAllBytes(saida);
 using (var indice = IndiceIdentificacao.DeBytes(gerado))
 {
-    Console.WriteLine($"identificacao.db: {gerado.Length / 1024} KB, commit {indice.Commit[..7]}, SHA-256 {Convert.ToHexStringLower(SHA256.HashData(gerado))}");
+    Console.WriteLine($"identificacao.db: {gerado.Length / 1024} KB ({gerado.Length} bytes), commit {indice.Commit[..7]}, SHA-256 {Convert.ToHexStringLower(SHA256.HashData(gerado))}");
+    // T-110 (§4.7, regra 4): os rótulos que o mapa de gêneros não conhece, com a contagem. Com 20 ou mais, o teste reprova.
+    var desconhecidos = indice.RotulosDesconhecidos();
+    Console.WriteLine(desconhecidos.Count == 0
+        ? "gêneros: todos os rótulos dos metadat estão no mapa."
+        : "gêneros fora do mapa (rótulo: entradas): " + string.Join("; ", desconhecidos.OrderByDescending(d => d.Value).ThenBy(d => d.Key, StringComparer.Ordinal).Select(d => $"{d.Key}: {d.Value}")));
 }
 Console.WriteLine($"gravado em {saida}");
 return 0;
+
+// Baixa do commit fixado (uma vez: o cache é por commit) e confere o SHA-256 do manifesto.
+async Task<string> BaixarAsync(string caminho, string sha256, string local)
+{
+    if (!File.Exists(local))
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+        var url = $"https://raw.githubusercontent.com/{manifesto.Repositorio}/{manifesto.Commit}/{Uri.EscapeDataString(caminho).Replace("%2F", "/", StringComparison.Ordinal)}";
+        Console.WriteLine($"baixando {url}");
+        var bytes = await http.GetByteArrayAsync(url);
+        await File.WriteAllBytesAsync(local + ".tmp", bytes);
+        File.Move(local + ".tmp", local, overwrite: true);
+    }
+    var sha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(local)));
+    hashesNovos[caminho] = sha;
+    if (sha != sha256 && !aceitarHashes)
+    {
+        File.Delete(local);
+        throw new InvalidDataException($"{caminho}: SHA-256 {sha} diferente do manifesto ({sha256}). Commit trocado? Rode com --aceitar-hashes.");
+    }
+    return local;
+}
 
 string? Argumento(string nome)
 {
@@ -128,5 +154,11 @@ namespace Arkyn.Dats
 
     /// <param name="Indice"><c>crc</c> (No-Intro: crc32+tamanho) ou <c>serial</c> (Redump PS1).</param>
     /// <param name="IgnorarExtensoes">Roms puladas (NES: o <c>.nes</c> com cabeçalho; fica o <c>.unh</c>, sem cabeçalho).</param>
-    internal sealed record DatManifesto(string Nome, string Caminho, string Sha256, string Indice, IReadOnlyList<string>? IgnorarExtensoes = null);
+    /// <param name="Metadados">(T-110) Os <c>metadat</c> do sistema (gênero, ano, desenvolvedora, jogadores).</param>
+    internal sealed record DatManifesto(
+        string Nome, string Caminho, string Sha256, string Indice, IReadOnlyList<string>? IgnorarExtensoes = null,
+        IReadOnlyList<MetadatManifesto>? Metadados = null);
+
+    /// <summary>Um arquivo de <c>metadat</c> do commit fixado, com o SHA-256 conferido.</summary>
+    internal sealed record MetadatManifesto(string Caminho, string Sha256);
 }

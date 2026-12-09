@@ -14,5 +14,6 @@
     { "slot": 9, "vazio": true },
     { "slot": 10, "vazio": true }
   ],
-  "velocidade": 4
+  "velocidade": 4,
+  "discos": { "atual": 1, "total": 2, "nomes": ["Ecos de Vária (Disco 1)", "Ecos de Vária (Disco 2)"] }
 }

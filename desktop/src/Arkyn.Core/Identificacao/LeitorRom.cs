@@ -2,6 +2,7 @@
 using System.IO.Compression;
 using Arkyn.Core.Catalogo;
 using Arkyn.Core.Contrato.Ponte;
+using Arkyn.Core.Identificacao.Chd;
 
 namespace Arkyn.Core.Identificacao;
 
@@ -30,7 +31,7 @@ public interface ILeitorRom
 
 /// <summary>
 /// Leitor das ROMs pelo catálogo (ADR-007): extensão → sistema; zip lido por dentro (o CRC da entrada vem do
-/// próprio zip quando não há cabeçalho a tirar); CRC sem cabeçalho; <c>.cue</c> e <c>.m3u</c> → serial do PS1.
+/// próprio zip quando não há cabeçalho a tirar); CRC sem cabeçalho; <c>.cue</c>, <c>.chd</c> e <c>.m3u</c> → serial do PS1.
 /// Nenhum arquivo é aberto com escrita nem extraído para o disco (RN-04).
 /// </summary>
 public sealed class LeitorRom(CatalogoSistemas catalogo) : ILeitorRom
@@ -38,9 +39,9 @@ public sealed class LeitorRom(CatalogoSistemas catalogo) : ILeitorRom
     /// <summary>
     /// Versão das regras de leitura (guardada no <c>cache_hash</c>): sobe quando o CRC de algum formato muda, e a
     /// varredura relê o que ainda não foi identificado com a versão antiga. 2 = B-017 (Mega Drive <c>.smd</c>,
-    /// <c>.md</c> MGD e cabeçalho de 512 bytes convertidos para binário).
+    /// <c>.md</c> MGD e cabeçalho de 512 bytes convertidos para binário); 3 = T-115 (serial do PS1 dentro do <c>.chd</c>).
     /// </summary>
-    public const int Versao = 2;
+    public const int Versao = 3;
 
     /// <summary>Formatos de disco: identificados pelo serial, não pelo CRC.</summary>
     public static readonly IReadOnlySet<string> ExtensoesDisco = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".cue", ".m3u", ".chd" };
@@ -58,7 +59,7 @@ public sealed class LeitorRom(CatalogoSistemas catalogo) : ILeitorRom
                 ".zip" => LerZip(caminho, ct),
                 ".cue" => LerCue(caminho),
                 ".m3u" => LerM3u(caminho),
-                ".chd" => SistemaDe(extensao) is { } s ? new ImpressaoRom(s, null, new FileInfo(caminho).Length, null) : ImpressaoRom.NaoEJogo,
+                ".chd" => LerChd(caminho),
                 _ => LerCartucho(caminho, extensao, ct),
             };
         }
@@ -145,6 +146,15 @@ public sealed class LeitorRom(CatalogoSistemas catalogo) : ILeitorRom
         return new ImpressaoRom(sistema, null, tamanho, serial);
     }
 
+    /// <summary>
+    /// (T-115) O serial vem do <c>SYSTEM.CNF</c> da trilha 1 dentro do CHD; o tamanho continua o do arquivo (é ele que
+    /// entra na chave de quem segue sem serial, §4.2). CHD que o leitor não entende segue jogo, sem serial.
+    /// </summary>
+    private ImpressaoRom LerChd(string caminho) =>
+        SistemaDe(".chd") is { } sistema
+            ? new ImpressaoRom(sistema, null, new FileInfo(caminho).Length, LeitorChd.LerSerial(caminho))
+            : ImpressaoRom.NaoEJogo;
+
     /// <summary>O jogo do <c>.m3u</c> é o primeiro disco: o serial e o tamanho vêm dele.</summary>
     private ImpressaoRom LerM3u(string caminho)
     {
@@ -157,9 +167,12 @@ public sealed class LeitorRom(CatalogoSistemas catalogo) : ILeitorRom
         {
             return ImpressaoRom.NaoEJogo;
         }
-        var disco = Path.GetExtension(primeiro).Equals(".cue", StringComparison.OrdinalIgnoreCase)
-            ? LerCue(primeiro)
-            : new ImpressaoRom(sistema, null, new FileInfo(primeiro).Length, null);
+        var disco = Path.GetExtension(primeiro).ToLowerInvariant() switch
+        {
+            ".cue" => LerCue(primeiro),
+            ".chd" => LerChd(primeiro),
+            _ => new ImpressaoRom(sistema, null, new FileInfo(primeiro).Length, null),
+        };
         return disco with { Sistema = sistema };
     }
 

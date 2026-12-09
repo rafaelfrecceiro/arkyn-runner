@@ -11,13 +11,28 @@ internal sealed record JogoDat(string Nome, string? Regiao, string? Serial, IRea
 internal sealed record RomDat(string Nome, long Tamanho, uint Crc32, string? Serial);
 
 /// <summary>
+/// (T-110) Um <c>game ( ... )</c> de <c>metadat</c>: como se junta ao jogo (<see cref="Crcs"/> nos cartuchos,
+/// <see cref="Serial"/> no PS1) e os campos que o arquivo traz. <see cref="Genero"/> é o rótulo cru da fonte.
+/// </summary>
+internal sealed record MetadadoDat(IReadOnlyList<uint> Crcs, string? Serial, string? Genero, int? Ano, string? Desenvolvedora, int? Jogadores);
+
+/// <summary>
 /// Leitor do formato clrmamepro que o libretro-database usa (<c>clrmamepro ( ... )</c> seguido de
 /// <c>game ( name "..." region "..." serial "..." rom ( name "..." size N crc XXXXXXXX ... ) )</c>).
 /// Tokens: palavra, texto entre aspas, <c>(</c> e <c>)</c>. Blocos que não são <c>game</c> são pulados.
 /// </summary>
 internal static class LeitorDat
 {
-    public static IEnumerable<JogoDat> Ler(TextReader texto)
+    public static IEnumerable<JogoDat> Ler(TextReader texto) => Jogos(texto).Select(ParaJogo);
+
+    /// <summary>
+    /// (T-110) Um DAT de <c>metadat</c>: <c>genre</c>, <c>releaseyear</c>, <c>developer</c> e <c>users</c> (o campo dos
+    /// arquivos de <c>metadat/maxusers/</c> e do <c>metadat/Sony - PlayStation.dat</c>). Nos cartuchos a rom só tem o
+    /// <c>crc</c>; no PS1, o jogo tem o <c>serial</c>. O resto (<c>description</c>, <c>publisher</c>...) é ignorado.
+    /// </summary>
+    public static IEnumerable<MetadadoDat> LerMetadados(TextReader texto) => Jogos(texto).Select(ParaMetadado);
+
+    private static IEnumerable<List<(string Chave, object Valor)>> Jogos(TextReader texto)
     {
         using var tokens = Tokens(texto).GetEnumerator();
         while (tokens.MoveNext())
@@ -30,9 +45,45 @@ internal static class LeitorDat
             var campos = LerBloco(tokens);
             if (bloco == "game")
             {
-                yield return ParaJogo(campos);
+                yield return campos;
             }
         }
+    }
+
+    private static MetadadoDat ParaMetadado(List<(string Chave, object Valor)> campos)
+    {
+        string? serial = null, genero = null, desenvolvedora = null;
+        int? ano = null, jogadores = null;
+        var crcs = new List<uint>();
+        foreach (var (chave, valor) in campos)
+        {
+            switch (chave, valor)
+            {
+                case ("serial", string v): serial = v; break;
+                case ("genre", string v): genero = Texto(v); break;
+                // "Sega ???" e "Nintendo R&D?" (estúdio incerto na fonte): fica o que se sabe, sem as interrogações.
+                case ("developer", string v): desenvolvedora = Texto(v.TrimEnd('?', ' ')); break;
+                case ("releaseyear", string v): ano = Inteiro(v) is { } a and > 1970 and < 2100 ? a : null; break;
+                case ("users", string v): jogadores = Inteiro(v) is { } u and > 0 ? u : null; break;
+                case ("rom", List<(string, object)> rom):
+                    foreach (var (c, x) in rom)
+                    {
+                        if (c == "crc" && x is string hex && uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var crc))
+                        {
+                            crcs.Add(crc);
+                        }
+                        else if (c == "serial" && x is string s)
+                        {
+                            serial ??= s;
+                        }
+                    }
+                    break;
+            }
+        }
+        return new MetadadoDat(crcs, serial, genero, ano, desenvolvedora, jogadores);
+
+        static string? Texto(string v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+        static int? Inteiro(string v) => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
     }
 
     private static JogoDat ParaJogo(List<(string Chave, object Valor)> campos)

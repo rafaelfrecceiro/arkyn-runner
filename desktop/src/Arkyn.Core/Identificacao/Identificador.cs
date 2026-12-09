@@ -8,6 +8,8 @@ namespace Arkyn.Core.Identificacao;
 /// <summary>Resultado da identificação: o que vai para a linha do <c>jogo</c>.</summary>
 /// <param name="Crc32">8 dígitos hexadecimais minúsculos (cartuchos).</param>
 /// <param name="Serial">Forma do DAT, com hífen (<c>SLUS-00594</c>).</param>
+/// <param name="Metadados">(T-110) Ano, gênero (normalizado), desenvolvedora e jogadores do <c>metadat</c> do jogo
+/// achado no índice; nulo se o índice não diz nada (ou o jogo não foi achado).</param>
 public sealed record JogoIdentificado(
     SistemaId Sistema,
     string Chave,
@@ -15,7 +17,8 @@ public sealed record JogoIdentificado(
     string? Regiao,
     TipoIdentificacao Identificacao,
     string? Crc32,
-    string? Serial);
+    string? Serial,
+    MetadadosDat? Metadados = null);
 
 /// <summary>
 /// Identificação offline (ADR-007), sem tocar no disco: recebe a <see cref="ImpressaoRom"/> e consulta o índice
@@ -47,7 +50,7 @@ public sealed class Identificador(IndiceIdentificacao indice)
             }
             if (porCrc is not null)
             {
-                return new(porCrc.Sistema, chave, porCrc.Nome, porCrc.Regiao, TipoIdentificacao.Dat, crcTexto, null);
+                return new(porCrc.Sistema, chave, porCrc.Nome, porCrc.Regiao, TipoIdentificacao.Dat, crcTexto, null, porCrc.Metadados);
             }
             return PorNome(sistema, semExtensao, chave, crcTexto, null);
         }
@@ -62,7 +65,7 @@ public sealed class Identificador(IndiceIdentificacao indice)
             var serialTexto = ChaveJogo.SerialComHifen(serial);
             if (indice.PorSerial(serial) is { } porSerial)
             {
-                return new(sistema, chave, porSerial.Nome, porSerial.Regiao, TipoIdentificacao.Serial, null, porSerial.Serial ?? serialTexto);
+                return new(sistema, chave, porSerial.Nome, porSerial.Regiao, TipoIdentificacao.Serial, null, porSerial.Serial ?? serialTexto, porSerial.Metadados);
             }
             return PorNome(sistema, semExtensao, chave, null, serialTexto);
         }
@@ -79,6 +82,6 @@ public sealed class Identificador(IndiceIdentificacao indice)
     private JogoIdentificado PorNome(SistemaId sistema, string semExtensao, string chave, string? crc, string? serial) =>
         indice.PorNome(sistema, semExtensao) is { } porNome
             // Disco achado pelo nome guarda o serial do DAT; a chave continua a do que foi lido (§4.2).
-            ? new(sistema, chave, porNome.Nome, porNome.Regiao, TipoIdentificacao.Nome, crc, serial ?? (crc is null ? porNome.Serial : null))
+            ? new(sistema, chave, porNome.Nome, porNome.Regiao, TipoIdentificacao.Nome, crc, serial ?? (crc is null ? porNome.Serial : null), porNome.Metadados)
             : new(sistema, chave, NomeLimpo(semExtensao), null, TipoIdentificacao.Nao, crc, serial);
 }

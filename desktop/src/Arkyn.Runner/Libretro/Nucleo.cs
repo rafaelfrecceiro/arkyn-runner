@@ -84,6 +84,15 @@ internal sealed unsafe class Nucleo : IDisposable
     public ulong QuirksSerializacao { get; private set; }
     public IEntradaRetroPad? Entrada { get; set; }
 
+    /// <summary>
+    /// (T-117) A interface de discos que o núcleo registrou: a estendida, ou a antiga como reserva. Nula em núcleo de
+    /// cartucho. Quantos discos e em qual está só valem depois do <see cref="CarregarJogo"/>.
+    /// </summary>
+    public IControleDiscos? Discos { get; private set; }
+
+    /// <summary>O caminho que o núcleo recebeu no <c>retro_load_game</c> (o <c>.m3u</c> dos discos; o extraído, se veio num zip).</summary>
+    public string CaminhoJogo => _rom?.Caminho ?? "";
+
     /// <summary>Último quadro, compactado (pitch = largura × bytes por pixel).</summary>
     public ReadOnlySpan<byte> Quadro => _quadro.AsSpan(0, LarguraQuadro * AlturaQuadro * BytesPorPixel);
     public int LarguraQuadro { get; private set; }
@@ -405,10 +414,30 @@ internal sealed unsafe class Nucleo : IDisposable
                 Av = *(RetroSystemAvInfo*)dados;
                 _quadro = new byte[Av.Geometry.MaxWidth * Av.Geometry.MaxHeight * 4];
                 return true;
+            case ComandosAmbiente.GetDiskControlInterfaceVersion:
+                *(uint*)dados = 1; // T-117: a interface estendida (com rótulo e disco inicial)
+                return true;
+            case ComandosAmbiente.SetDiskControlExtInterface:
+                return RegistrarDiscos(ControleDiscosLibretro.DeEstendida((RetroDiskControlExtCallback*)dados));
+            case ComandosAmbiente.SetDiskControlInterface:
+                // Reserva: núcleo que não conhece a estendida. Se ele mandar as duas, fica a estendida.
+                return Discos is ControleDiscosLibretro { Estendida: true } || RegistrarDiscos(ControleDiscosLibretro.DeBasica((RetroDiskControlCallback*)dados));
             case ComandosAmbiente.SetHwRender: // MVP: só render por software (ADR-003)
             default:
                 return false;
         }
+    }
+
+    private bool RegistrarDiscos(ControleDiscosLibretro? controle)
+    {
+        if (controle is null)
+        {
+            Log.Aviso("Interface de discos do núcleo incompleta: sem troca de disco.");
+            return false;
+        }
+        Discos = controle;
+        Log.Info($"Interface de discos do núcleo: {(controle.Estendida ? "estendida" : "antiga (reserva)")}.");
+        return true;
     }
 
     // ---------- Callbacks ----------

@@ -169,6 +169,8 @@ internal static unsafe class LacoJogo
                 Log.Erro("O núcleo recusou o jogo (retro_load_game falso).");
                 return (int)CodigoSaidaRunner.JogoRecusado;
             }
+            // T-117: os discos do .m3u (nulo num jogo de um disco só), antes dos slots, que gravam e restauram o disco.
+            var discos = DiscosJogo.Criar(nucleo.Discos, nucleo.CaminhoJogo);
             Sram? sram = null;
             if (o.ArquivoSrm is not null)
             {
@@ -181,7 +183,7 @@ internal static unsafe class LacoJogo
             {
                 var identidade = new IdentidadeNucleo(nucleo.NomeNucleo, nucleo.VersaoNucleo, sp.Sistema);
                 slots = new SlotsJogo(new RepositorioSlots(sp.Pasta, sp.Quantidade, identidade), gravador, new FonteEstadoNucleo(nucleo),
-                    () => sp.TempoS + (long)relogio.Elapsed.TotalSeconds);
+                    () => sp.TempoS + (long)relogio.Elapsed.TotalSeconds, discos);
                 // Continuar (§7.2 carregarAuto): ainda antes da janela, para o código 15 sair sem piscar a tela.
                 if (sp.CarregarAuto && !CarregarAuto(slots))
                 {
@@ -237,7 +239,7 @@ internal static unsafe class LacoJogo
                 painel = new SessaoPainel(canal, video.Hwnd, o.PastaTmp, entrada);
                 entrada.MudouNoNucleo = SessaoPainel.RegistrarNucleo;
                 canal.Chegou = Acordar;
-                tratador = new TratadorComandos(canal.Enviar, slots, o.Velocidades ?? [o.Velocidade], o.Velocidade);
+                tratador = new TratadorComandos(canal.Enviar, slots, o.Velocidades ?? [o.Velocidade], o.Velocidade, discos);
             }
             var prontoEnviado = false;
             var proximoBatimento = 2.0;
@@ -323,7 +325,7 @@ internal static unsafe class LacoJogo
                     switch (acao)
                     {
                         case AcaoAtalho.AbrirPainel when painel is { Aberto: false }:
-                            AbrirPainel(painel, nucleo, rewind, sram, slots, o.Slots, tratador?.Velocidade ?? o.Velocidade, Stopwatch.GetTimestamp(), aceleracao, anterior, audio);
+                            AbrirPainel(painel, nucleo, rewind, sram, slots, o.Slots, tratador?.Velocidade ?? o.Velocidade, Stopwatch.GetTimestamp(), aceleracao, anterior, audio, discos);
                             atalhos.PainelAbriu();
                             hud.EsconderCola(); // o painel abriu: a cola some na hora (T-104)
                             abriu = true;
@@ -705,7 +707,7 @@ internal static unsafe class LacoJogo
     }
 
     private static void AbrirPainel(SessaoPainel painel, Nucleo nucleo, RewindNoLaco? rewind, Sram? sram, SlotsJogo? slots, SlotsPedido? sp,
-        int velocidade, long qpcEvento, Aceleracao aceleracao, double agora, AudioSdl audio)
+        int velocidade, long qpcEvento, Aceleracao aceleracao, double agora, AudioSdl audio, DiscosJogo? discos)
     {
         sram?.Gravar(nucleo.Memoria(Retro.MemoriaSaveRam)); // §6.4: o .srm vai para o disco ao abrir o painel
         // O painel encerra o rewind e a aceleração (§6.4).
@@ -714,7 +716,7 @@ internal static unsafe class LacoJogo
         var lista = slots is not null && sp is not null
             ? slots.Repositorio.ParaContrato(RepositorioSlots.UrlBase(sp.Sistema, sp.Chave))
             : [];
-        painel.Abrir(nucleo, qpcEvento, lista, velocidade);
+        painel.Abrir(nucleo, qpcEvento, lista, velocidade, discos?.ParaContrato());
     }
 
     /// <summary>

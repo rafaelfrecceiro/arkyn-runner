@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Arkyn.Core.Contrato.Ponte;
 using Arkyn.Core.Identificacao;
@@ -8,7 +9,11 @@ using Microsoft.Data.Sqlite;
 namespace Arkyn.Dats;
 
 /// <summary>Um DAT já lido, com o sistema do catálogo a que pertence.</summary>
-internal sealed record DatLido(string Base, SistemaId Sistema, TipoIndice Indice, IReadOnlySet<string> IgnorarExtensoes, IReadOnlyList<JogoDat> Jogos);
+/// <param name="Metadados">(T-110) As entradas dos <c>metadat</c> do mesmo sistema (gênero, ano, desenvolvedora,
+/// jogadores), juntadas ao jogo pelo CRC32 de uma rom (cartucho) ou pelo serial (PS1).</param>
+internal sealed record DatLido(
+    string Base, SistemaId Sistema, TipoIndice Indice, IReadOnlySet<string> IgnorarExtensoes, IReadOnlyList<JogoDat> Jogos,
+    IReadOnlyList<MetadadoDat>? Metadados = null);
 
 internal enum TipoIndice { Crc, Serial }
 
@@ -20,6 +25,10 @@ internal enum TipoIndice { Crc, Serial }
 /// Tabelas: <c>meta</c>; <c>base</c> (um DAT); <c>jogo</c> (nome completo do DAT, região, serial);
 /// <c>rom</c> (crc32+tamanho → jogo, só nos DATs de cartucho); <c>serial</c> (chave normalizada → jogo, só no PS1);
 /// <c>nome</c> (sistema + chave de nome → jogo: primeiro o nome completo, depois o título com a região preferida).
+/// (T-110, esquema 2) <c>jogo</c> ganha <c>ano</c>, <c>genero</c> (já o nome da lista de <see cref="Generos"/>, nunca o
+/// rótulo cru), <c>desenvolvedora</c> (id em <c>desenvolvedora</c>, para não repetir o texto) e <c>jogadores</c>; e o
+/// <c>meta.generos_desconhecidos</c> guarda, em JSON, os rótulos (ou partes de rótulo composto) que o mapa não conhece,
+/// com quantas entradas dos <c>metadat</c> os usam.
 /// </remarks>
 internal static partial class GeradorIndice
 {
@@ -37,7 +46,9 @@ internal static partial class GeradorIndice
             PRAGMA journal_mode = OFF;
             CREATE TABLE meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL) WITHOUT ROWID;
             CREATE TABLE base (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, sistema TEXT NOT NULL);
-            CREATE TABLE jogo (id INTEGER PRIMARY KEY, base INTEGER NOT NULL, nome TEXT NOT NULL, regiao TEXT, serial TEXT);
+            CREATE TABLE desenvolvedora (id INTEGER PRIMARY KEY, nome TEXT NOT NULL);
+            CREATE TABLE jogo (id INTEGER PRIMARY KEY, base INTEGER NOT NULL, nome TEXT NOT NULL, regiao TEXT, serial TEXT,
+                ano INTEGER, genero TEXT, desenvolvedora INTEGER, jogadores INTEGER);
             CREATE TABLE rom (crc32 INTEGER NOT NULL, tamanho INTEGER NOT NULL, jogo INTEGER NOT NULL);
             CREATE TABLE serial (chave TEXT PRIMARY KEY, jogo INTEGER NOT NULL) WITHOUT ROWID;
             CREATE TABLE nome (sistema TEXT NOT NULL, chave TEXT NOT NULL, jogo INTEGER NOT NULL, PRIMARY KEY (sistema, chave)) WITHOUT ROWID;
@@ -49,6 +60,7 @@ internal static partial class GeradorIndice
             var titulos = new List<(string Sistema, string Chave, int Rank, long Jogo)>();
             var seriais = new Dictionary<string, (int Rank, long Jogo)>(StringComparer.Ordinal);
             var roms = new HashSet<(uint, long, long)>();
+            var metadados = new Dictionary<long, Metadados>();
 
             using var insBase = Comando(conexao, tx, "INSERT INTO base (id, nome, sistema) VALUES ($id, $nome, $sistema)", "$id", "$nome", "$sistema");
             using var insJogo = Comando(conexao, tx, "INSERT INTO jogo (id, base, nome, regiao, serial) VALUES ($id, $base, $nome, $regiao, $serial)", "$id", "$base", "$nome", "$regiao", "$serial");
@@ -61,6 +73,7 @@ internal static partial class GeradorIndice
                 idBase++;
                 var sistema = dat.Sistema.ToString().ToLowerInvariant();
                 Rodar(insBase, idBase, dat.Base, sistema);
+                var fonte = FonteMetadados.De(dat);
                 foreach (var j in dat.Jogos)
                 {
                     var serialBruto = j.Serial ?? j.Roms.Select(r => r.Serial).FirstOrDefault(s => s is not null);
@@ -74,6 +87,11 @@ internal static partial class GeradorIndice
                         // O nome completo do DAT tem prioridade sobre qualquer título (arquivos No-Intro/Redump batem exato).
                         Rodar(insNome, sistema, Normalizacao.ChaveNome(j.Nome), idJogo);
                         titulos.Add((sistema, Normalizacao.ChaveNome(Normalizacao.NomeExibicao(j.Nome)), RankTitulo(j), idJogo));
+                    }
+                    // Várias entradas do DAT podem ser o mesmo jogo (o .nes e o .unh do NES): os metadados se somam.
+                    if (fonte.Achar(j, serialBruto) is { } achado)
+                    {
+                        metadados[idJogo] = metadados.TryGetValue(idJogo, out var antes) ? antes.Completar(achado) : achado;
                     }
 
                     if (dat.Indice == TipoIndice.Crc)
@@ -108,14 +126,131 @@ internal static partial class GeradorIndice
                 Rodar(insSerial, chave, jogo);
             }
 
+            GravarMetadados(conexao, tx, metadados);
+
             using var insMeta = Comando(conexao, tx, "INSERT INTO meta (chave, valor) VALUES ($chave, $valor)", "$chave", "$valor");
             Rodar(insMeta, "esquema", IndiceIdentificacao.Esquema.ToString(CultureInfo.InvariantCulture));
             Rodar(insMeta, "repositorio", repositorio);
             Rodar(insMeta, "commit", commit);
+            Rodar(insMeta, IndiceIdentificacao.MetaGenerosDesconhecidos, JsonSerializer.Serialize(RotulosDesconhecidos(dats)));
             tx.Commit();
         }
 
         Executar(conexao, "CREATE INDEX ix_rom_crc ON rom (crc32, tamanho); VACUUM;");
+    }
+
+    /// <summary>
+    /// (T-110) Os rótulos de gênero que o mapa de <see cref="Generos"/> não conhece, com quantas entradas dos
+    /// <c>metadat</c> os usam. Rótulo composto conta por parte ("Fighting / Foo" conta "Foo"); mapear para <c>null</c>
+    /// de propósito conta como conhecido.
+    /// </summary>
+    public static SortedDictionary<string, int> RotulosDesconhecidos(IEnumerable<DatLido> dats)
+    {
+        var contagem = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var rotulo in dats.SelectMany(d => d.Metadados ?? []).Select(m => m.Genero).OfType<string>())
+        {
+            var partes = rotulo.Split('/').Select(p => p.Trim()).Where(p => p.Length > 0 && !Generos.Conhecido(p)).Distinct(StringComparer.Ordinal);
+            foreach (var parte in partes)
+            {
+                contagem[parte] = contagem.GetValueOrDefault(parte) + 1;
+            }
+        }
+        return contagem;
+    }
+
+    /// <summary>Os metadados de cada jogo, depois de todos os DATs (desenvolvedoras numeradas pela ordem do nome).</summary>
+    private static void GravarMetadados(SqliteConnection conexao, SqliteTransaction tx, Dictionary<long, Metadados> metadados)
+    {
+        var desenvolvedoras = metadados.Values.Select(m => m.Desenvolvedora).OfType<string>().Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal).Select((nome, i) => (Nome: nome, Id: (long)i + 1))
+            .ToDictionary(x => x.Nome, x => x.Id, StringComparer.Ordinal);
+        using var insDev = Comando(conexao, tx, "INSERT INTO desenvolvedora (id, nome) VALUES ($id, $nome)", "$id", "$nome");
+        foreach (var (nome, id) in desenvolvedoras.OrderBy(d => d.Value))
+        {
+            Rodar(insDev, id, nome);
+        }
+        using var upd = Comando(conexao, tx,
+            "UPDATE jogo SET ano = $ano, genero = $genero, desenvolvedora = $dev, jogadores = $jogadores WHERE id = $id",
+            "$ano", "$genero", "$dev", "$jogadores", "$id");
+        foreach (var (id, m) in metadados.OrderBy(m => m.Key))
+        {
+            var genero = Generos.Normalizar(m.Genero);
+            if (m.Ano is null && genero is null && m.Desenvolvedora is null && m.Jogadores is null)
+            {
+                continue;
+            }
+            Rodar(upd, m.Ano, genero, m.Desenvolvedora is { } d ? desenvolvedoras[d] : null, m.Jogadores, id);
+        }
+    }
+
+    /// <summary>Os campos de um jogo, juntados de vários arquivos (cada campo fica com o primeiro que apareceu).</summary>
+    private sealed record Metadados(string? Genero, int? Ano, string? Desenvolvedora, int? Jogadores)
+    {
+        public static Metadados De(MetadadoDat m) => new(m.Genero, m.Ano, m.Desenvolvedora, m.Jogadores);
+
+        public Metadados Completar(Metadados outro) =>
+            new(Genero ?? outro.Genero, Ano ?? outro.Ano, Desenvolvedora ?? outro.Desenvolvedora, Jogadores ?? outro.Jogadores);
+    }
+
+    /// <summary>Os <c>metadat</c> de um DAT, pelo que os junta ao jogo: CRC32 (cartucho) ou chave do serial (PS1).</summary>
+    private sealed class FonteMetadados
+    {
+        private readonly Dictionary<uint, Metadados> _porCrc = [];
+        private readonly Dictionary<string, Metadados> _porSerial = new(StringComparer.Ordinal);
+        private readonly TipoIndice _indice;
+
+        private FonteMetadados(TipoIndice indice) => _indice = indice;
+
+        public static FonteMetadados De(DatLido dat)
+        {
+            var fonte = new FonteMetadados(dat.Indice);
+            foreach (var m in dat.Metadados ?? [])
+            {
+                var novo = Metadados.De(m);
+                if (dat.Indice == TipoIndice.Crc)
+                {
+                    foreach (var crc in m.Crcs)
+                    {
+                        fonte._porCrc[crc] = fonte._porCrc.TryGetValue(crc, out var antes) ? antes.Completar(novo) : novo;
+                    }
+                }
+                else if (Normalizacao.ChaveSerial(m.Serial) is { } chave)
+                {
+                    fonte._porSerial[chave] = fonte._porSerial.TryGetValue(chave, out var antes) ? antes.Completar(novo) : novo;
+                }
+            }
+            return fonte;
+        }
+
+        /// <summary>
+        /// Cartucho: o CRC de qualquer rom do jogo (também a do <c>.nes</c> com cabeçalho). Disco: o serial do jogo ou
+        /// das roms, em cada forma que o DAT escreve ("SLUS-00001, SLUS-00002" vira dois).
+        /// </summary>
+        public Metadados? Achar(JogoDat jogo, string? serial)
+        {
+            Metadados? achado = null;
+            if (_indice == TipoIndice.Crc)
+            {
+                foreach (var rom in jogo.Roms)
+                {
+                    if (_porCrc.TryGetValue(rom.Crc32, out var m))
+                    {
+                        achado = achado is null ? m : achado.Completar(m);
+                    }
+                }
+                return achado;
+            }
+            var seriais = new[] { serial }.Concat(jogo.Roms.Select(r => r.Serial)).OfType<string>()
+                .SelectMany(s => s.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            foreach (var s in seriais)
+            {
+                if (Normalizacao.ChaveSerial(s) is { } chave && _porSerial.TryGetValue(chave, out var m))
+                {
+                    achado = achado is null ? m : achado.Completar(m);
+                }
+            }
+            return achado;
+        }
     }
 
     /// <summary>Qual jogo fica com o título curto (arquivo "Super Mario World.sfc"): sem marcas extras primeiro

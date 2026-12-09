@@ -8,7 +8,7 @@ namespace Arkyn.Core.Contrato.Pipe;
 /// <summary>
 /// Mensagens do pipe Shell ↔ Runner (§7.2 v3): uma linha JSON por mensagem, com o mesmo rigor da ponte (§7).
 /// O discriminador vem primeiro: <c>"e"</c> do Runner para o Shell e <c>"c"</c> do Shell para o Runner.
-/// Cada mensagem tem uma fixture em <c>contrato/fixtures/pipe/</c> (T-021).
+/// Cada mensagem tem uma fixture em <c>contrato/fixtures/pipe/</c> (T-021). v9 (T-117): <c>painel.discos?</c> e o comando <c>disco</c>.
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "e", UnknownDerivedTypeHandling = JsonUnknownDerivedTypeHandling.FailSerialization)]
 [JsonDerivedType(typeof(RunnerPronto), "pronto")]
@@ -25,8 +25,13 @@ public sealed record RunnerPronto(long Hwnd, string Nucleo) : MensagemRunner;
 /// <summary>A cada 2 s, inclusive com o painel aberto; sem batimento por 6 s, o Shell considera o Runner travado.</summary>
 public sealed record RunnerBatimento(long JogadoS) : MensagemRunner;
 
-/// <summary>Botão do painel: o jogo já está pausado e o quadro gravado em <c>tmp\</c>. <c>Velocidade</c> = a do M2.</summary>
-public sealed record RunnerPainel(string Quadro, IReadOnlyList<Slot> Slots, int Velocidade) : MensagemRunner;
+/// <summary>
+/// Botão do painel: o jogo já está pausado e o quadro gravado em <c>tmp\</c>. <c>Velocidade</c> = a do M2.
+/// <c>Discos</c> (v9, O2-E6b) é o mesmo do <c>painel.abrir</c>, omitido em jogo de um disco só.
+/// </summary>
+public sealed record RunnerPainel(
+    string Quadro, IReadOnlyList<Slot> Slots, int Velocidade,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Discos? Discos = null) : MensagemRunner;
 
 /// <summary>Depois de gravar, carregar ou apagar um slot (v2: <c>acao</c>).</summary>
 public sealed record RunnerSlot(AcaoSlot Acao, NumeroSlot Slot) : MensagemRunner;
@@ -48,6 +53,7 @@ public sealed record RunnerFim(long JogadoS, MotivoEncerramento Motivo) : Mensag
 [JsonDerivedType(typeof(ShellVelocidade), "velocidade")]
 [JsonDerivedType(typeof(ShellReiniciar), "reiniciar")]
 [JsonDerivedType(typeof(ShellSair), "sair")]
+[JsonDerivedType(typeof(ShellDisco), "disco")]
 public abstract record ComandoShell;
 
 /// <summary>Fecha o painel: o Runner se traz para a frente, aplica o latch e retoma.</summary>
@@ -73,6 +79,14 @@ public sealed record ShellReiniciar : ComandoShell;
 
 /// <summary>Auto-save e encerra.</summary>
 public sealed record ShellSair : ComandoShell;
+
+/// <summary>
+/// (v9, O2-E6b) Troca o disco: o Runner ejeta, põe o disco <c>Indice</c> (0 até <c>discos.total - 1</c>), fecha a bandeja
+/// e retoma na ordem do <see cref="ShellRetomar"/>. Sem resposta, como o <see cref="ShellReiniciar"/>: o Shell confere a
+/// faixa antes de escrever e responde à UI logo depois. O que o Runner recusa (jogo de um disco só, índice fora da faixa,
+/// núcleo que não troca) fica no log de erro, e o jogo volta no disco em que estava.
+/// </summary>
+public sealed record ShellDisco(int Indice) : ComandoShell;
 
 /// <summary>Serialização das linhas do pipe (sem quebra de linha dentro da mensagem).</summary>
 public static class JsonPipe

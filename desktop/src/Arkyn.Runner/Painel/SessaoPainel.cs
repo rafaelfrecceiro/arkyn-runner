@@ -32,7 +32,8 @@ internal sealed class SessaoPainel(CanalPipe canal, nint hwnd, string pastaTmp, 
     /// <param name="qpcEvento">Momento do botão pela SDL, convertido para QPC.</param>
     /// <param name="slots">Os slots do jogo no formato do contrato (vazio nos spikes).</param>
     /// <param name="velocidade">A velocidade do M2 (§7.2 <c>velocidade</c>).</param>
-    public void Abrir(Nucleo nucleo, long qpcEvento, IReadOnlyList<Slot> slots, int velocidade)
+    /// <param name="discos">(v9) Os discos do jogo; nulo num jogo de um disco só.</param>
+    public void Abrir(Nucleo nucleo, long qpcEvento, IReadOnlyList<Slot> slots, int velocidade, Discos? discos = null)
     {
         var tratado = Stopwatch.GetTimestamp();
         _volta.Cancelar(); // B-012: painel de novo antes de o jogo conseguir a frente
@@ -45,7 +46,7 @@ internal sealed class SessaoPainel(CanalPipe canal, nint hwnd, string pastaTmp, 
         }
         var gravado = Stopwatch.GetTimestamp();
         var permitiu = Foco.PermitirPrimeiroPlano(canal.PidShell);
-        canal.Enviar(new RunnerPainel(nome, slots, velocidade));
+        canal.Enviar(new RunnerPainel(nome, slots, velocidade, discos));
         var enviado = Stopwatch.GetTimestamp();
         Log.Info(Linha($"painel n={_n} evento={qpcEvento} tratado={tratado} quadroMs={Ms(gravado - tratado)} enviado={enviado} permitiu={permitiu}"));
     }

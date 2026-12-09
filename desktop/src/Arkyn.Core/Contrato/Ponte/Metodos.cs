@@ -23,12 +23,33 @@ public sealed record FsRaizesR(IReadOnlyList<RaizFs> Itens);
 /// <summary><c>fs.listar</c> e <c>pastas.adicionar</c>.</summary>
 public sealed record CaminhoP(string Caminho);
 
+/// <summary>
+/// <c>fs.listar</c>. v9 (T-143): <c>Arquivos</c> = extensões (<c>[".bin"]</c>, minúsculas com o ponto); com elas, a
+/// resposta traz também os arquivos dessas extensões. Sem o campo, a resposta é a de antes.
+/// </summary>
+public sealed record FsListarP(
+    string Caminho,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Arquivos = null);
+
 public sealed record PastaFs(string Nome, string Caminho);
 
-public sealed record FsListarR(string Caminho, string? Pai, IReadOnlyList<PastaFs> Pastas, int RomsAqui);
+/// <summary>v9 (T-143): um arquivo listado pelo <c>fs.listar</c> com <c>arquivos</c>.</summary>
+public sealed record ArquivoFs(string Nome, string Caminho, long Bytes);
 
-/// <summary><c>Ausente</c> (v4): a pasta está inacessível agora (HD desconectado, rede fora; conferida com prazo curto).</summary>
-public sealed record PastaBiblioteca(long Id, string Caminho, int Jogos, bool Ausente);
+/// <summary><c>Arquivos</c> (v9) só quando o pedido trouxe <c>arquivos</c>.</summary>
+public sealed record FsListarR(
+    string Caminho,
+    string? Pai,
+    IReadOnlyList<PastaFs> Pastas,
+    int RomsAqui,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ArquivoFs>? Arquivos = null);
+
+/// <summary>
+/// <c>Ausente</c> (v4): a pasta está inacessível agora (HD desconectado, rede fora; conferida com prazo curto).
+/// <c>VarridaEm</c> (v9, P3 da T-058): o <c>pasta.ultima_varredura</c>, que só muda quando a pasta é lida até o fim
+/// (T-142); null = nunca lida até o fim.
+/// </summary>
+public sealed record PastaBiblioteca(long Id, string Caminho, int Jogos, bool Ausente, DateTimeOffset? VarridaEm);
 
 public sealed record PastasR(IReadOnlyList<PastaBiblioteca> Pastas);
 
@@ -99,6 +120,50 @@ public sealed record AtualizacaoVerificarR(
 
 /// <summary><c>Confirmar</c> precisa ser <c>"APAGAR"</c>; o atendente confere.</summary>
 public sealed record DadosApagarTudoP(string Confirmar);
+
+/// <summary>v9 (O2-E6b): <c>Indice</c> de 0 até <c>discos.total - 1</c>; o atendente confere a faixa.</summary>
+public sealed record PainelDiscoP(int Indice);
+
+/// <summary>v9 (U-04, T-143): importa a BIOS de <c>Caminho</c> para a pasta de BIOS, conferida pelo MD5 do catálogo.</summary>
+public sealed record BiosImportarP(SistemaId Sistema, string Caminho);
+
+/// <summary>v9: o sistema com o <c>bios</c> atualizado (o mesmo formato do <c>biblioteca.listar.sistemas</c>).</summary>
+public sealed record BiosImportarR(Sistema Sistema);
+
+/// <summary>v9 (§4.6): o que gerou a cópia.</summary>
+[JsonConverter(typeof(EnumKebab<MotivoCopia>))]
+public enum MotivoCopia { Jogo, Diario, Manual, AntesDeRestaurar }
+
+/// <summary>v9 (§4.6): uma cópia de backup; <c>Id</c> = nome do manifesto sem <c>.json</c> (<c>AAAAMMDD-HHmmss-&lt;motivo&gt;</c>).</summary>
+public sealed record Copia(string Id, DateTimeOffset CriadoEm, MotivoCopia Motivo, int Arquivos, long Bytes);
+
+/// <summary>v9: o jogo de um conflito.</summary>
+public sealed record JogoConflito(long Id, string Nome);
+
+/// <summary>
+/// v9 (RN-05): arquivo local mais novo que o da cópia. <c>Arquivo</c> é relativo, como no manifesto; <c>Jogo</c> nulo
+/// para o banco e o config.
+/// </summary>
+public sealed record Conflito(JogoConflito? Jogo, string Arquivo, DateTimeOffset LocalEm, DateTimeOffset CopiaEm);
+
+/// <summary>v9: <c>backup.estado</c>.</summary>
+public sealed record BackupEstadoR(Copia? Ultima, bool EmCurso, Erro? UltimoErro);
+
+/// <summary>v9: <c>backup.listar</c>, a mais nova primeiro.</summary>
+public sealed record BackupListarR(IReadOnlyList<Copia> Copias);
+
+/// <summary>v9: <c>backup.comparar</c>.</summary>
+public sealed record BackupIdP(string Id);
+
+/// <summary>v9: <c>backup.comparar</c>.</summary>
+public sealed record BackupCompararR(int Trocar, int Iguais, IReadOnlyList<Conflito> Conflitos);
+
+/// <summary>v9 (RN-05): o que fazer com os arquivos locais mais novos que os da cópia.</summary>
+[JsonConverter(typeof(EnumKebab<EscolhaConflitos>))]
+public enum EscolhaConflitos { ManterLocal, UsarCopia }
+
+/// <summary>v9: <c>backup.restaurar</c> (faz a cópia <c>antes-de-restaurar</c>, grava o pedido, responde e reinicia).</summary>
+public sealed record BackupRestaurarP(string Id, EscolhaConflitos Conflitos);
 
 /// <summary>Nível do <c>log.ui</c> (v2): Information, Warning e Error no log do Shell.</summary>
 [JsonConverter(typeof(EnumCamel<NivelLogUi>))]

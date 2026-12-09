@@ -88,6 +88,35 @@ internal unsafe struct RetroMessage
     public uint Frames;
 }
 
+/// <summary>
+/// <c>retro_disk_control_callback</c> (<c>SET_DISK_CONTROL_INTERFACE</c>): as 7 funções de troca de disco. O
+/// <c>bool</c> da libretro.h é 1 byte (<c>stdbool</c>).
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct RetroDiskControlCallback
+{
+    public delegate* unmanaged[Cdecl]<byte, byte> SetEjectState;
+    public delegate* unmanaged[Cdecl]<byte> GetEjectState;
+    public delegate* unmanaged[Cdecl]<uint> GetImageIndex;
+    public delegate* unmanaged[Cdecl]<uint, byte> SetImageIndex;
+    public delegate* unmanaged[Cdecl]<uint> GetNumImages;
+    public delegate* unmanaged[Cdecl]<uint, RetroGameInfo*, byte> ReplaceImageIndex;
+    public delegate* unmanaged[Cdecl]<byte> AddImageIndex;
+}
+
+/// <summary>
+/// <c>retro_disk_control_ext_callback</c> (<c>SET_DISK_CONTROL_EXT_INTERFACE</c>, depois de o host responder 1 ao
+/// <c>GET_DISK_CONTROL_INTERFACE_VERSION</c>): as 7 da antiga, na mesma ordem, mais disco inicial, caminho e rótulo.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct RetroDiskControlExtCallback
+{
+    public RetroDiskControlCallback Basica;
+    public delegate* unmanaged[Cdecl]<uint, byte*, byte> SetInitialImage;
+    public delegate* unmanaged[Cdecl]<uint, byte*, nuint, byte> GetImagePath;
+    public delegate* unmanaged[Cdecl]<uint, byte*, nuint, byte> GetImageLabel;
+}
+
 /// <summary>Nomes dos comandos de ambiente, para o relatório de quais cada núcleo pediu.</summary>
 internal static class ComandosAmbiente
 {

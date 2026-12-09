@@ -54,12 +54,18 @@ internal sealed class FonteEstadoNucleo(Nucleo nucleo) : IFonteEstado
 /// esperar o disco. Carregar e apagar esperam as gravações pendentes (a fila é em ordem).
 /// <paramref name="tempoTotalS"/> (v3) dá o <c>tempoS</c> de cada gravação (<c>jogo.tempoS</c> do pedido + segundos
 /// jogados), lido no momento do pedido, na thread do laço; nulo = slot sem <c>tempoS</c>.
+/// <paramref name="discos"/> (v9, T-117), só em jogo de vários discos: cada gravação guarda o disco em curso, e o
+/// carregar põe o disco do save antes do <c>retro_unserialize</c> (e o devolve se o núcleo recusar o estado).
 /// </summary>
-internal sealed class SlotsJogo(RepositorioSlots repositorio, GravadorSaves gravador, IFonteEstado fonte, Func<long>? tempoTotalS = null)
+internal sealed class SlotsJogo(RepositorioSlots repositorio, GravadorSaves gravador, IFonteEstado fonte, Func<long>? tempoTotalS = null,
+    DiscosJogo? discos = null)
 {
     private static readonly TimeSpan PrazoDisco = TimeSpan.FromSeconds(10);
 
     public RepositorioSlots Repositorio => repositorio;
+
+    /// <summary>(v9) Os discos do jogo; nulo num jogo de um disco só.</summary>
+    public DiscosJogo? Discos => discos;
 
     /// <summary>
     /// Grava um slot numerado em segundo plano. A tarefa termina com nulo (gravado) ou com o erro do contrato
@@ -74,7 +80,8 @@ internal sealed class SlotsJogo(RepositorioSlots repositorio, GravadorSaves grav
         }
         var png = fonte.CapturarPng();
         var tempo = tempoTotalS?.Invoke();
-        return Gravar(() => repositorio.Salvar(n, estado, png(), substituir, tempo), $"slot {n}");
+        var disco = discos?.ParaSlot();
+        return Gravar(() => repositorio.Salvar(n, estado, png(), substituir, tempo, disco), $"slot {n}");
     }
 
     /// <summary>Auto-save (RN-02: só na saída, na suspensão e com a tela apagando), em segundo plano.</summary>
@@ -88,7 +95,8 @@ internal sealed class SlotsJogo(RepositorioSlots repositorio, GravadorSaves grav
         }
         var png = fonte.CapturarPng();
         var tempo = tempoTotalS?.Invoke();
-        return Gravar(() => repositorio.SalvarAuto(estado, png(), tempo), "auto-save");
+        var disco = discos?.ParaSlot();
+        return Gravar(() => repositorio.SalvarAuto(estado, png(), tempo, disco), "auto-save");
     }
 
     /// <summary>Lê o slot e devolve o núcleo a ele, na thread do laço. Nulo = carregado.</summary>
@@ -97,14 +105,23 @@ internal sealed class SlotsJogo(RepositorioSlots repositorio, GravadorSaves grav
         gravador.Esvaziar(PrazoDisco);
         try
         {
-            var estado = repositorio.Carregar(n);
+            var (estado, meta) = repositorio.CarregarComMetadados(n);
+            var discoAntes = discos?.Atual;
+            if (discos is not null && PorDisco(n, meta.IndiceDisco) is { } erroDisco)
+            {
+                return erroDisco;
+            }
             if (!fonte.Desserializar(estado))
             {
+                if (discoAntes is { } antes && antes != discos!.Atual && !discos.Trocar(antes))
+                {
+                    Log.Erro($"O disco {antes + 1} não voltou depois do save recusado.");
+                }
                 return new ErroSlot(CodigoErro.SaveIncompativel, n.EhAuto
                     ? "O emulador não aceitou o auto-save."
                     : $"O emulador não aceitou o save do slot {n}.");
             }
-            Log.Info($"Slot {n} carregado ({estado.Length:N0} bytes).");
+            Log.Info($"Slot {n} carregado ({estado.Length:N0} bytes{(discos is null ? "" : $", disco {discos.Atual + 1} de {discos.Total}")}).");
             return null;
         }
         catch (ErroSlot ex)
@@ -112,6 +129,29 @@ internal sealed class SlotsJogo(RepositorioSlots repositorio, GravadorSaves grav
             Log.Aviso($"Slot {n} não carregado ({ex.Codigo}): {ex.Message}");
             return ex;
         }
+    }
+
+    /// <summary>
+    /// O disco do save na bandeja antes do <c>retro_unserialize</c> (o estado do núcleo não leva o disco). Nulo = pronto;
+    /// disco que não existe mais na lista ou troca recusada = <c>SAVE_INCOMPATIVEL</c>, sem tocar no jogo.
+    /// </summary>
+    private ErroSlot? PorDisco(NumeroSlot n, int indice)
+    {
+        if (indice == discos!.Atual)
+        {
+            return null;
+        }
+        var rotulo = n.EhAuto ? "O auto-save" : $"O slot {n}";
+        if (indice < 0 || indice >= discos.Total)
+        {
+            return new ErroSlot(CodigoErro.SaveIncompativel, $"{rotulo} é do disco {indice + 1}, que não está na lista deste jogo.");
+        }
+        if (!discos.Trocar(indice))
+        {
+            return new ErroSlot(CodigoErro.SaveIncompativel, $"{rotulo} é do disco {indice + 1}, e o emulador não conseguiu trocar de disco.");
+        }
+        Log.Info($"Disco {indice + 1} posto antes de carregar o slot {n}.");
+        return null;
     }
 
     /// <summary>Apaga um slot numerado, na thread do laço (depois das gravações pendentes). Nulo = apagado.</summary>

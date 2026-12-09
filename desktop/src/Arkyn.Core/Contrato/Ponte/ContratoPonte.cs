@@ -20,7 +20,7 @@ public static class ContratoPonte
         ["app.sair"] = new(V, V), // v5 (DU-15, ADR-017)
         ["app.minimizar"] = new(V, V), // v5
         ["fs.raizes"] = new(V, typeof(FsRaizesR)),
-        ["fs.listar"] = new(typeof(CaminhoP), typeof(FsListarR)),
+        ["fs.listar"] = new(typeof(FsListarP), typeof(FsListarR)), // v9: arquivos? (T-143)
         ["pastas.listar"] = new(V, typeof(PastasR)),
         ["pastas.adicionar"] = new(typeof(CaminhoP), typeof(PastasR)),
         ["pastas.remover"] = new(typeof(IdP), typeof(PastasR)),
@@ -44,6 +44,13 @@ public static class ContratoPonte
         ["painel.fechar"] = new(V, V),
         ["painel.reiniciar"] = new(V, V),
         ["painel.sair"] = new(V, V),
+        ["painel.disco"] = new(typeof(PainelDiscoP), V), // v9 (O2-E6b)
+        ["bios.importar"] = new(typeof(BiosImportarP), typeof(BiosImportarR)), // v9 (U-04, T-143)
+        ["backup.estado"] = new(V, typeof(BackupEstadoR)), // v9 (§4.6, ADR-021)
+        ["backup.fazer"] = new(V, typeof(IniciadaR)),
+        ["backup.listar"] = new(V, typeof(BackupListarR)),
+        ["backup.comparar"] = new(typeof(BackupIdP), typeof(BackupCompararR)),
+        ["backup.restaurar"] = new(typeof(BackupRestaurarP), V),
         ["config.ler"] = new(V, typeof(Config)),
         ["config.gravar"] = new(typeof(ConfigParcial), typeof(Config)),
         ["controles.capturar"] = new(V, typeof(ControlesCapturarR)), // v6: sem p
@@ -66,5 +73,7 @@ public static class ContratoPonte
         ["painel.abrir"] = typeof(PainelAbrir),
         ["jogo.encerrado"] = typeof(JogoEncerrado),
         ["atualizacao.progresso"] = typeof(AtualizacaoProgresso),
+        ["backup.progresso"] = typeof(BackupProgresso), // v9 (§4.6)
+        ["backup.fim"] = typeof(BackupFim),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 }

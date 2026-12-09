@@ -16,6 +16,8 @@
     <EmbeddedResource Include="Identificacao\identificacao.db" LogicalName="Arkyn.Core.Identificacao.identificacao.db" Condition="Exists('Identificacao\identificacao.db')" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="System.IO.Hashing" />
+    <!-- T-115: LZMA e Zstandard dos hunks de CD do .chd (Identificacao/Chd/); o Deflate vem do .NET. -->
+    <PackageReference Include="SharpCompress" />
   </ItemGroup>
   <ItemGroup Label="Rewind">
     <!-- Anel de rewind (T-074, tecnico.md §6.4): LZ4 gerenciado, sem Windows; o Runner recebe pela referência ao Core. -->

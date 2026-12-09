@@ -9,10 +9,19 @@ namespace Arkyn.Core.Slots;
 /// <summary>
 /// O <c>.json</c> do slot (§4.4): quando, com que núcleo e versão, e de que sistema. <c>TempoS</c> (v3) é o tempo total
 /// de jogo na gravação (<c>jogo.tempoS</c> do pedido + segundos jogados); opcional, porque o save antigo não o tem.
+/// <c>Disco</c> (contrato v9, O2-E6b) é o índice do disco na gravação, só em jogo de vários discos; o save sem o campo
+/// é do disco 0 (<see cref="IndiceDisco"/>). O Runner grava o disco em curso e, ao carregar, põe esse disco antes do
+/// <c>retro_unserialize</c> (T-117).
 /// </summary>
 public sealed record MetadadosSlot(
     DateTimeOffset CriadoEm, string Nucleo, string VersaoNucleo, SistemaId Sistema,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? TempoS = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? TempoS = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Disco = null)
+{
+    /// <summary>O disco do save: o <c>disco</c> do <c>.json</c>, ou 0 quando falta (save de antes da v9 ou de um disco só).</summary>
+    [JsonIgnore]
+    public int IndiceDisco => Disco ?? 0;
+}
 
 /// <summary>O núcleo que está rodando o jogo: grava os metadados e decide se um save é compatível.</summary>
 /// <param name="Nome"><c>library_name</c> relatado pelo núcleo (ex.: <c>Snes9x</c>).</param>
@@ -116,32 +125,42 @@ public sealed class RepositorioSlots
     public static string UrlBase(SistemaId sistema, string chave) =>
         $"https://saves.arkyn/{JsonSerializer.Serialize(sistema, JsonPonte.Opcoes).Trim('"')}/{chave}";
 
-    /// <summary>Grava um slot numerado (o <c>salvar</c> do pipe). <paramref name="tempoS"/> = tempo total de jogo (v3).</summary>
+    /// <summary>
+    /// Grava um slot numerado (o <c>salvar</c> do pipe). <paramref name="tempoS"/> = tempo total de jogo (v3);
+    /// <paramref name="disco"/> (v9) = índice do disco em curso, só em jogo de vários discos.
+    /// </summary>
     /// <exception cref="ErroSlot"><c>INVALIDO</c> (auto ou fora dos slots), <c>SLOT_OCUPADO</c>, <c>DISCO_CHEIO</c> ou <c>INTERNO</c>.</exception>
-    public MetadadosSlot Salvar(NumeroSlot n, ReadOnlySpan<byte> estado, ReadOnlySpan<byte> png, bool substituir, long? tempoS = null)
+    public MetadadosSlot Salvar(NumeroSlot n, ReadOnlySpan<byte> estado, ReadOnlySpan<byte> png, bool substituir, long? tempoS = null, int? disco = null)
     {
         ExigirNumerado(n, "salvar");
         if (!substituir && Ler(n) is not null)
         {
             throw new ErroSlot(CodigoErro.SlotOcupado, $"O slot {n.Valor} já tem um save. Confirme para substituir.");
         }
-        return Gravar(n, estado, png, tempoS);
+        return Gravar(n, estado, png, tempoS, disco);
     }
 
     /// <summary>Grava o auto-save (saída, suspensão e tela apagando; RN-02). Sempre substitui o auto anterior.</summary>
     /// <exception cref="ErroSlot"><c>INVALIDO</c> (sistema sem slots), <c>DISCO_CHEIO</c> ou <c>INTERNO</c>.</exception>
-    public MetadadosSlot SalvarAuto(ReadOnlySpan<byte> estado, ReadOnlySpan<byte> png, long? tempoS = null)
+    public MetadadosSlot SalvarAuto(ReadOnlySpan<byte> estado, ReadOnlySpan<byte> png, long? tempoS = null, int? disco = null)
     {
         if (Quantidade == 0)
         {
             throw new ErroSlot(CodigoErro.Invalido, "Este sistema não tem saves.");
         }
-        return Gravar(NumeroSlot.Auto, estado, png, tempoS);
+        return Gravar(NumeroSlot.Auto, estado, png, tempoS, disco);
     }
 
     /// <summary>Lê o <c>.state</c> de um slot que o núcleo atual consegue abrir.</summary>
     /// <exception cref="ErroSlot"><c>INVALIDO</c> (vazio ou fora dos slots) ou <c>SAVE_INCOMPATIVEL</c> (outro núcleo, versão ou sistema; <c>.state</c> danificado).</exception>
-    public byte[] Carregar(NumeroSlot n)
+    public byte[] Carregar(NumeroSlot n) => CarregarComMetadados(n).Estado;
+
+    /// <summary>
+    /// O <c>.state</c> e os metadados lidos juntos: quem carrega precisa do <see cref="MetadadosSlot.IndiceDisco"/> (v9)
+    /// para pôr o disco certo antes do <c>retro_unserialize</c>.
+    /// </summary>
+    /// <exception cref="ErroSlot">Os mesmos de <see cref="Carregar"/>.</exception>
+    public (byte[] Estado, MetadadosSlot Meta) CarregarComMetadados(NumeroSlot n)
     {
         ExigirNoIntervalo(n);
         var meta = Ler(n) ?? throw new ErroSlot(CodigoErro.Invalido, $"{Rotulo(n, maiuscula: true)} está vazio.");
@@ -153,7 +172,7 @@ public sealed class RepositorioSlots
         try
         {
             var estado = File.ReadAllBytes(Arquivo(n, ".state"));
-            return estado.Length > 0 ? estado : throw new IOException("estado vazio");
+            return estado.Length > 0 ? (estado, meta) : throw new IOException("estado vazio");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -180,13 +199,13 @@ public sealed class RepositorioSlots
         }
     }
 
-    private MetadadosSlot Gravar(NumeroSlot n, ReadOnlySpan<byte> estado, ReadOnlySpan<byte> png, long? tempoS)
+    private MetadadosSlot Gravar(NumeroSlot n, ReadOnlySpan<byte> estado, ReadOnlySpan<byte> png, long? tempoS, int? disco)
     {
         if (estado.IsEmpty)
         {
             throw new ErroSlot(CodigoErro.Interno, "O emulador não entregou o estado do jogo.");
         }
-        var meta = new MetadadosSlot(_relogio.GetLocalNow(), Nucleo.Nome, Nucleo.Versao, Nucleo.Sistema, tempoS);
+        var meta = new MetadadosSlot(_relogio.GetLocalNow(), Nucleo.Nome, Nucleo.Versao, Nucleo.Sistema, tempoS, disco);
         try
         {
             Directory.CreateDirectory(Pasta);

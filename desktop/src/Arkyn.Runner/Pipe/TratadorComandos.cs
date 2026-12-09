@@ -3,6 +3,7 @@ using Arkyn.Core.Contrato.Pipe;
 using Arkyn.Core.Contrato.Ponte;
 using Arkyn.Core.Slots;
 using Arkyn.Runner.Diagnostico;
+using Arkyn.Runner.Libretro;
 using Arkyn.Runner.Saves;
 
 namespace Arkyn.Runner.Pipe;
@@ -27,10 +28,11 @@ internal enum AcaoLaco
 
 /// <summary>
 /// Comandos do Shell (§7.2 v3) para o laço do jogo e para o modo de teste do pipe: slots, velocidade do M2, retomar,
-/// reiniciar e sair. Responde com <c>slot</c> (com a <c>acao</c>) ou <c>erro</c>; o <c>salvar</c> responde quando o trio está no
-/// disco (thread de saves), os outros na hora. Roda na thread do laço.
+/// reiniciar, (v9) disco e sair. Responde com <c>slot</c> (com a <c>acao</c>) ou <c>erro</c>; o <c>salvar</c> responde quando o
+/// trio está no disco (thread de saves), os outros na hora. Roda na thread do laço.
 /// </summary>
-internal sealed class TratadorComandos(Action<MensagemRunner> enviar, SlotsJogo? slots, IReadOnlyList<int> velocidades, int velocidadeInicial)
+internal sealed class TratadorComandos(Action<MensagemRunner> enviar, SlotsJogo? slots, IReadOnlyList<int> velocidades, int velocidadeInicial,
+    DiscosJogo? discos = null)
 {
     /// <summary>Velocidade do M2 (§6.4: N <c>retro_run</c> por quadro enquanto o M2 está segurado).</summary>
     public int Velocidade { get; private set; } = velocidadeInicial;
@@ -46,6 +48,9 @@ internal sealed class TratadorComandos(Action<MensagemRunner> enviar, SlotsJogo?
             case ShellReiniciar:
                 Log.Info("Reiniciar pedido pelo painel.");
                 return AcaoLaco.Reiniciar;
+            case ShellDisco d:
+                TrocarDisco(d.Indice);
+                return AcaoLaco.Retomar; // o Shell já deu o painel como fechado: o jogo volta mesmo se a troca falhar
             case ShellVelocidade v when velocidades.Contains(v.X):
                 Velocidade = v.X;
                 Log.Info($"Velocidade do M2: {v.X}x.");
@@ -70,6 +75,32 @@ internal sealed class TratadorComandos(Action<MensagemRunner> enviar, SlotsJogo?
             default:
                 Log.Erro($"Comando do pipe sem tratamento: {comando.GetType().Name}");
                 return AcaoLaco.Nada;
+        }
+    }
+
+    /// <summary>
+    /// (v9) <c>disco</c> sem resposta, como o <c>reiniciar</c>: o Shell confere a faixa antes. O que chega fora dela (ou o
+    /// núcleo recusando) é bug ou limite do núcleo, e fica no log de erro; o jogo segue no disco em que estava.
+    /// </summary>
+    private void TrocarDisco(int indice)
+    {
+        if (discos is null)
+        {
+            Log.Erro($"Disco {indice + 1} pedido, mas este jogo tem um disco só.");
+            return;
+        }
+        var antes = discos.Atual;
+        if (indice < 0 || indice >= discos.Total)
+        {
+            Log.Erro($"Disco {indice + 1} pedido, mas o jogo tem {discos.Total}: segue no {antes + 1}.");
+        }
+        else if (!discos.Trocar(indice))
+        {
+            Log.Erro($"O emulador recusou a troca para o disco {indice + 1}: segue no {antes + 1}.");
+        }
+        else
+        {
+            Log.Info($"Disco trocado pelo painel: {antes + 1} → {discos.Atual + 1} de {discos.Total}.");
         }
     }
 

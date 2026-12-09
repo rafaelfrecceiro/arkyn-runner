@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Arkyn.Core.Contrato;
 using Arkyn.Core.Contrato.Pipe;
 using Arkyn.Core.Contrato.Ponte;
+using Arkyn.Core.Identificacao;
 using Arkyn.Core.Slots;
 using Arkyn.Runner.Diagnostico;
 using Arkyn.Runner.Libretro;
@@ -24,6 +25,8 @@ namespace Arkyn.Runner.Pipe;
 /// <c>jogo.tempoS</c> do pedido + segundos desde o começo, como no laço de verdade.
 /// <c>--sair-aos S</c> (v7) sai sozinho S segundos depois do começo, sem comando do Shell: grava o auto e emite
 /// <c>fim</c> <c>saiu</c>, como o atalho Sair do jogo do laço de verdade.
+/// (v9, T-117) Com um <c>.m3u</c> no <c>jogo.caminho</c>, o falso tem um disco por linha: o <c>painel</c> leva os
+/// <c>discos</c>, o comando <c>disco</c> troca e retoma, e os slots gravam e restauram o disco, como no laço de verdade.
 /// </summary>
 internal static class ModoTestePipe
 {
@@ -52,8 +55,9 @@ internal static class ModoTestePipe
             var fonte = new FonteEstadoTeste();
             var repositorio = new RepositorioSlots(p.Pastas.Saves, p.Recursos.Slots, new IdentidadeNucleo(NomeNucleo, VersaoNucleo, p.Jogo.Sistema));
             var relogio = new Stopwatch();
-            var slots = new SlotsJogo(repositorio, gravador, fonte, () => p.Jogo.TempoS + (long)relogio.Elapsed.TotalSeconds);
-            var tratador = new TratadorComandos(canal.Enviar, slots, p.Recursos.Velocidades, Laco.OpcoesJogo.VelocidadeInicial(p.Recursos.Velocidades));
+            var discos = DiscosJogo.Criar(DiscosTeste.Do(p.Jogo.Caminho), p.Jogo.Caminho);
+            var slots = new SlotsJogo(repositorio, gravador, fonte, () => p.Jogo.TempoS + (long)relogio.Elapsed.TotalSeconds, discos);
+            var tratador = new TratadorComandos(canal.Enviar, slots, p.Recursos.Velocidades, Laco.OpcoesJogo.VelocidadeInicial(p.Recursos.Velocidades), discos);
             canal.Chegou = () => acordar.Set();
 
             if (p.CarregarAuto && repositorio.Quantidade > 0 && repositorio.Ler(NumeroSlot.Auto) is not null && slots.Carregar(NumeroSlot.Auto) is not null)
@@ -91,7 +95,8 @@ internal static class ModoTestePipe
                     var nome = $"quadro-{++quadros}.png";
                     Directory.CreateDirectory(p.Pastas.Tmp);
                     File.WriteAllBytes(Path.Combine(p.Pastas.Tmp, nome), fonte.CapturarPng()());
-                    canal.Enviar(new RunnerPainel(nome, repositorio.ParaContrato(RepositorioSlots.UrlBase(p.Jogo.Sistema, p.Jogo.Chave)), tratador.Velocidade));
+                    canal.Enviar(new RunnerPainel(nome, repositorio.ParaContrato(RepositorioSlots.UrlBase(p.Jogo.Sistema, p.Jogo.Chave)), tratador.Velocidade,
+                        discos?.ParaContrato()));
                     Log.Info($"Modo de teste: painel aberto ({nome}).");
                 }
                 while (canal.TentarLer(out var comando))
@@ -138,6 +143,40 @@ internal static class ModoTestePipe
             canal.Enviar(new RunnerFim((long)relogio.Elapsed.TotalSeconds, MotivoEncerramento.Saiu));
         }
         return (int)CodigoSaidaRunner.Ok;
+    }
+
+    /// <summary>Os discos do falso: um por linha do <c>.m3u</c>, começando no primeiro (como o núcleo de verdade).</summary>
+    private sealed class DiscosTeste(int total) : IControleDiscos
+    {
+        public int Total => total;
+
+        public int Atual { get; private set; }
+
+        /// <summary>Nulo fora de um <c>.m3u</c> (ou com ele ilegível): o jogo falso é de um disco só.</summary>
+        public static DiscosTeste? Do(string caminho)
+        {
+            if (!Path.GetExtension(caminho).Equals(".m3u", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+            try
+            {
+                return new DiscosTeste(ListasDeDisco.LerM3u(caminho).Count);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Aviso($"Modo de teste: .m3u ilegível ({ex.Message}); um disco só.");
+                return null;
+            }
+        }
+
+        public bool Trocar(int indice)
+        {
+            Atual = indice;
+            return true;
+        }
+
+        public string? Rotulo(int indice) => null;
     }
 
     /// <summary>Estado = 8 bytes do contador; quadro = 2×2 pixels com a cor do contador.</summary>

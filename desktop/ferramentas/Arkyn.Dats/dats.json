@@ -7,49 +7,181 @@
       "caminho": "metadat/no-intro/Nintendo - Nintendo Entertainment System.dat",
       "sha256": "acfd36bc7805cd453a50ebcf92c9b19c8090fc2180bcbc0f414c11df26fce25e",
       "indice": "crc",
-      "ignorarExtensoes": [".nes"]
+      "ignorarExtensoes": [".nes"],
+      "metadados": [
+        {
+          "caminho": "metadat/genre/Nintendo - Nintendo Entertainment System.dat",
+          "sha256": "f67d53c8fc535f849d506a3ba14763c4132106b131262bedbddc4511aa804d5f"
+        },
+        {
+          "caminho": "metadat/releaseyear/Nintendo - Nintendo Entertainment System.dat",
+          "sha256": "371ec45fa01dbbfd38c6affaf2802788eb16709bcdf1c42b34dd4cc3d7339c59"
+        },
+        {
+          "caminho": "metadat/developer/Nintendo - Nintendo Entertainment System.dat",
+          "sha256": "073ceb5fd7479e7476666e6f9c96a18f53ac896330b19fadab4bef8fd3c361e3"
+        },
+        {
+          "caminho": "metadat/maxusers/Nintendo - Nintendo Entertainment System.dat",
+          "sha256": "bebc9feb263bdc4ae5d4e425214eb6660b42323783a982d852a5e76040785e9c"
+        }
+      ]
     },
     {
       "nome": "Nintendo - Super Nintendo Entertainment System",
       "caminho": "metadat/no-intro/Nintendo - Super Nintendo Entertainment System.dat",
       "sha256": "c46a41df05343c66c0a4d40cb13570ea9806a8539318667656fcbc835ae1c568",
-      "indice": "crc"
+      "indice": "crc",
+      "metadados": [
+        {
+          "caminho": "metadat/genre/Nintendo - Super Nintendo Entertainment System.dat",
+          "sha256": "92f0ed22dfecf2bb8338f5680dd0b5556c70e6a63ab9fe36285d8c945649f67e"
+        },
+        {
+          "caminho": "metadat/releaseyear/Nintendo - Super Nintendo Entertainment System.dat",
+          "sha256": "a38acd1af1d9f2aa9ebe9efaa74d2335fdb40aefff8512c9fd1dedf8577d3998"
+        },
+        {
+          "caminho": "metadat/developer/Nintendo - Super Nintendo Entertainment System.dat",
+          "sha256": "92cb33c524659629a120316a8a5b46979b1bb19348be1069a543227aa06b661c"
+        },
+        {
+          "caminho": "metadat/maxusers/Nintendo - Super Nintendo Entertainment System.dat",
+          "sha256": "7d0aaea14f67fd34b9d70e5b7b70c5a4c87a20e63d5e358b130ed773ee5fb68d"
+        }
+      ]
     },
     {
       "nome": "Sega - Mega Drive - Genesis",
       "caminho": "metadat/no-intro/Sega - Mega Drive - Genesis.dat",
       "sha256": "00498033b0c67ba056861065020c0e6a139d46ef583e32b6d1f0ff949e692510",
-      "indice": "crc"
+      "indice": "crc",
+      "metadados": [
+        {
+          "caminho": "metadat/genre/Sega - Mega Drive - Genesis.dat",
+          "sha256": "239e9933c8800c5636da7d48bee2dae5fbdf4f297207926c6687796bd45ae5de"
+        },
+        {
+          "caminho": "metadat/releaseyear/Sega - Mega Drive - Genesis.dat",
+          "sha256": "422feb221dfb0b1aa0486aad456d7e13e89102dca0410b3ea87f3a13343ec5d0"
+        },
+        {
+          "caminho": "metadat/developer/Sega - Mega Drive - Genesis.dat",
+          "sha256": "b260f0a32f656730db015bfe398b04489f5a4737233a9b23da9d720e294ff820"
+        },
+        {
+          "caminho": "metadat/maxusers/Sega - Mega Drive - Genesis.dat",
+          "sha256": "82199e4bfcf398c66ea06ce7695aefc56b8ee2b97c9cdb813d2247f23253fd04"
+        }
+      ]
     },
     {
       "nome": "Sega - Master System - Mark III",
       "caminho": "metadat/no-intro/Sega - Master System - Mark III.dat",
       "sha256": "bfb004f90ce3b949a44d5750e8c7aac693b20982551d98d7f45758c3d7a4e71a",
-      "indice": "crc"
+      "indice": "crc",
+      "metadados": [
+        {
+          "caminho": "metadat/genre/Sega - Master System - Mark III.dat",
+          "sha256": "45f2ffd52f355a47cc4bd3121ec1bf24c5cd9882174e0afaeafd6d6682191ecb"
+        },
+        {
+          "caminho": "metadat/releaseyear/Sega - Master System - Mark III.dat",
+          "sha256": "c05ec368088ddba3b1717b8328ddfe236cdd31ebbcefea7b0403f9234a99fd8b"
+        },
+        {
+          "caminho": "metadat/developer/Sega - Master System - Mark III.dat",
+          "sha256": "a62a99006f496cdbb628709eda9edd88f608c15c27d6e92365be341af9dcc9b1"
+        },
+        {
+          "caminho": "metadat/maxusers/Sega - Master System - Mark III.dat",
+          "sha256": "dd8d411c05c81d659daed48f33734c7699d4786c586ee712f48f3d1c3ed2ac20"
+        }
+      ]
     },
     {
       "nome": "Nintendo - Game Boy",
       "caminho": "metadat/no-intro/Nintendo - Game Boy.dat",
       "sha256": "521bba4ab57c5beeb0f4d836c95235163d0651b1483dfd9e1814f19e2ea44118",
-      "indice": "crc"
+      "indice": "crc",
+      "metadados": [
+        {
+          "caminho": "metadat/genre/Nintendo - Game Boy.dat",
+          "sha256": "3d88c5579fdb2f9c6d828170defe34b89cd855792fbb937e3c6f50a51c4b63c2"
+        },
+        {
+          "caminho": "metadat/releaseyear/Nintendo - Game Boy.dat",
+          "sha256": "3b36730fd4a3974a12d7406327883d7d42bc1a93f62e62b2334ecdd51680dec3"
+        },
+        {
+          "caminho": "metadat/developer/Nintendo - Game Boy.dat",
+          "sha256": "f09f63f46b9701f00d988ddb2aec95726a40968a15690ed64fa7b53d17848e65"
+        },
+        {
+          "caminho": "metadat/maxusers/Nintendo - Game Boy.dat",
+          "sha256": "ba42ab3fbca3be3dd5a14d5b92951fa3a1f61b6e63cdda8b677f1fe6355b756a"
+        }
+      ]
     },
     {
       "nome": "Nintendo - Game Boy Color",
       "caminho": "metadat/no-intro/Nintendo - Game Boy Color.dat",
       "sha256": "b035e7daa626e392f6147b3765ca748c48ce8b5f32873768a8fdd3d331073b36",
-      "indice": "crc"
+      "indice": "crc",
+      "metadados": [
+        {
+          "caminho": "metadat/genre/Nintendo - Game Boy Color.dat",
+          "sha256": "affde021868fa8042e360cd910e85e320953d9ab6c49ed0d565bbadd581a30a0"
+        },
+        {
+          "caminho": "metadat/releaseyear/Nintendo - Game Boy Color.dat",
+          "sha256": "a89f8dedb4d231c473a3189b27a1f0073ec03cb6917842c44772370d66f67e56"
+        },
+        {
+          "caminho": "metadat/developer/Nintendo - Game Boy Color.dat",
+          "sha256": "11179bf47c42b27b5da92f45320990e52b48399f4ff25da9165a4364eab78e63"
+        },
+        {
+          "caminho": "metadat/maxusers/Nintendo - Game Boy Color.dat",
+          "sha256": "e9cec56583fa0534420d430d15eb2a9f2b5a85ffed6bc113ae4580b6bd38d5f5"
+        }
+      ]
     },
     {
       "nome": "Nintendo - Game Boy Advance",
       "caminho": "metadat/no-intro/Nintendo - Game Boy Advance.dat",
       "sha256": "6b54ff4f66f3ffdca0dd0dd4fc2bb855e016faf2dd58a5017db20c7b30171b06",
-      "indice": "crc"
+      "indice": "crc",
+      "metadados": [
+        {
+          "caminho": "metadat/genre/Nintendo - Game Boy Advance.dat",
+          "sha256": "d819fa478a9376076df91bd3762a3c0ce84ba28cf0f5d6f5bdcde09f5923fbc3"
+        },
+        {
+          "caminho": "metadat/releaseyear/Nintendo - Game Boy Advance.dat",
+          "sha256": "cf33d7020d686f002391b157c7fb15bc0bfe12865d490992fe90223d317f6733"
+        },
+        {
+          "caminho": "metadat/developer/Nintendo - Game Boy Advance.dat",
+          "sha256": "c4a8ef26756b05cfee99c8bb8fb2bf0629f12aee22ccba77f694223d3eaa8813"
+        },
+        {
+          "caminho": "metadat/maxusers/Nintendo - Game Boy Advance.dat",
+          "sha256": "4f6cbe314f11c1293b0962a27aaea546614f77cd503bc98784e2d1fc8fc305d7"
+        }
+      ]
     },
     {
       "nome": "Sony - PlayStation",
       "caminho": "metadat/redump/Sony - PlayStation.dat",
       "sha256": "cd09844311bff3cb3b8ced83548a48ac0d878b383b393415a55485845a89a87c",
-      "indice": "serial"
+      "indice": "serial",
+      "metadados": [
+        {
+          "caminho": "metadat/Sony - PlayStation.dat",
+          "sha256": "a90fb36409c2dfd91fb4af7fddbbd93dbe52794a69b814ad6f6fd283aafede51"
+        }
+      ]
     }
   ]
 }

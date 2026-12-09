@@ -40,6 +40,8 @@
     <PackageVersion Include="System.IO.Hashing" Version="10.0.15" />
     <!-- Anel de rewind (T-006; no Core desde a T-074). -->
     <PackageVersion Include="K4os.Compression.LZ4" Version="1.3.8" />
+    <!-- Serial do PS1 dentro do .chd (T-115): LZMA (cdlz) e Zstandard (cdzs) gerenciados, MIT. -->
+    <PackageVersion Include="SharpCompress" Version="0.50.12" />
   </ItemGroup>
   <ItemGroup Label="Testes">
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
