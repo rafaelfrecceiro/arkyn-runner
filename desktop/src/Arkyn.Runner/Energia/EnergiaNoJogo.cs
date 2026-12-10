@@ -59,10 +59,16 @@ internal sealed class EnergiaNoJogo : IDisposable
 
     /// <summary>
     /// O laço do jogo liga a energia com o que ele tem: o auto-save (se o sistema tem slots), o <c>.srm</c> e o
-    /// gravador, que é esperado até 5 s.
+    /// gravador, que é esperado até 5 s. (v12, T-194) <paramref name="podeGravar"/> falso = a abertura ainda espera o
+    /// <c>mostrar</c>: nada vai para a pasta de saves (o jogo nem começou).
     /// </summary>
-    public static EnergiaNoJogo Ligar(Nucleo nucleo, SlotsJogo? slots, Sram? sram, GravadorSaves gravador) => new(() =>
+    public static EnergiaNoJogo Ligar(Nucleo nucleo, SlotsJogo? slots, Sram? sram, GravadorSaves gravador, Func<bool>? podeGravar = null) => new(() =>
     {
+        if (podeGravar?.Invoke() == false)
+        {
+            Log.Info("Energia: antes do mostrar da abertura, nada é gravado.");
+            return true;
+        }
         var auto = slots is { Repositorio.Quantidade: > 0 } ? slots.SalvarAuto() : null;
         sram?.Gravar(nucleo.Memoria(Retro.MemoriaSaveRam));
         if (!gravador.Esvaziar(TimeSpan.FromSeconds(5)))

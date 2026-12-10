@@ -33,6 +33,8 @@ public enum CodigoErro
     PastaInacessivel,
     /// <summary>v11 (§4.8): só no <c>jogo.abrir</c>, com <c>detalhe</c> = <see cref="ConflitoSync"/>.</summary>
     SaveEmConflito,
+    /// <summary>v12 (ADR-027): só no <c>jogo.abrir</c>, quando o <c>jogo.cancelar</c> chegou antes da troca para o jogo.</summary>
+    AberturaCancelada,
 }
 
 /// <summary>O erro único da ponte: <c>mensagem</c> já em pt-BR, pronta para a tela.</summary>

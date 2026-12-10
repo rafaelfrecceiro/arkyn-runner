@@ -17,7 +17,18 @@ namespace Arkyn.Core.Contrato.Pipe;
 [JsonDerivedType(typeof(RunnerSlot), "slot")]
 [JsonDerivedType(typeof(RunnerErro), "erro")]
 [JsonDerivedType(typeof(RunnerFim), "fim")]
+[JsonDerivedType(typeof(RunnerCarregado), "carregado")]
+[JsonDerivedType(typeof(RunnerQuadro), "quadro")]
 public abstract record MensagemRunner;
+
+/// <summary>
+/// (v12, ADR-027) Núcleo e jogo carregados e o 1º quadro pronto fora da tela, com a janela escondida. Só quando o pedido
+/// trouxe <c>abertura</c>; o Runner espera o <see cref="ShellMostrar"/>.
+/// </summary>
+public sealed record RunnerCarregado : MensagemRunner;
+
+/// <summary>(v12, ADR-020) Resposta ao <see cref="ShellImagem"/>: o quadro da pausa redesenhado (nome no <c>tmp</c>) e a área.</summary>
+public sealed record RunnerQuadro(string Quadro, Area Area) : MensagemRunner;
 
 /// <summary>Primeiro quadro apresentado. <c>Hwnd</c> é a janela do jogo (para trazer de volta à frente).</summary>
 public sealed record RunnerPronto(long Hwnd, string Nucleo) : MensagemRunner;
@@ -27,10 +38,11 @@ public sealed record RunnerBatimento(long JogadoS) : MensagemRunner;
 
 /// <summary>
 /// Botão do painel: o jogo já está pausado e o quadro gravado em <c>tmp\</c>. <c>Velocidade</c> = a do M2.
-/// <c>Discos</c> (v9, O2-E6b) é o mesmo do <c>painel.abrir</c>, omitido em jogo de um disco só.
+/// <c>Discos</c> (v9, O2-E6b) é o mesmo do <c>painel.abrir</c>, omitido em jogo de um disco só. <c>Area</c> (v12) = o
+/// retângulo do jogo na janela, em px físicos.
 /// </summary>
 public sealed record RunnerPainel(
-    string Quadro, IReadOnlyList<Slot> Slots, int Velocidade,
+    string Quadro, Area Area, IReadOnlyList<Slot> Slots, int Velocidade,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Discos? Discos = null) : MensagemRunner;
 
 /// <summary>Depois de gravar, carregar ou apagar um slot (v2: <c>acao</c>).</summary>
@@ -42,8 +54,24 @@ public enum AcaoSlot { Salvo, Carregado, Apagado }
 /// <summary>Erro recuperável de um comando (o jogo segue); <c>Mensagem</c> já em pt-BR, pronta para a tela.</summary>
 public sealed record RunnerErro(CodigoErro Codigo, string Mensagem) : MensagemRunner;
 
-/// <summary>Antes de sair com código 0.</summary>
-public sealed record RunnerFim(long JogadoS, MotivoEncerramento Motivo) : MensagemRunner;
+/// <summary>
+/// Antes de sair com código 0. v12: <c>Quadro</c> (nome no <c>tmp</c>) e <c>Area</c> vêm juntos e só com
+/// <c>motivo: "saiu"</c> (o último quadro "como na tela").
+/// </summary>
+public sealed record RunnerFim(
+    long JogadoS,
+    MotivoEncerramento Motivo,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quadro = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Area? Area = null) : MensagemRunner, IJsonOnDeserialized
+{
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if ((Quadro is null) != (Area is null) || (Quadro is not null && Motivo != MotivoEncerramento.Saiu))
+        {
+            throw new JsonException("fim: quadro e area vêm juntos e só com motivo 'saiu'.");
+        }
+    }
+}
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "c", UnknownDerivedTypeHandling = JsonUnknownDerivedTypeHandling.FailSerialization)]
 [JsonDerivedType(typeof(ShellRetomar), "retomar")]
@@ -54,7 +82,19 @@ public sealed record RunnerFim(long JogadoS, MotivoEncerramento Motivo) : Mensag
 [JsonDerivedType(typeof(ShellReiniciar), "reiniciar")]
 [JsonDerivedType(typeof(ShellSair), "sair")]
 [JsonDerivedType(typeof(ShellDisco), "disco")]
+[JsonDerivedType(typeof(ShellMostrar), "mostrar")]
+[JsonDerivedType(typeof(ShellImagem), "imagem")]
 public abstract record ComandoShell;
+
+/// <summary>
+/// (v12, ADR-027) Depois do <see cref="RunnerCarregado"/>: o Runner mostra a janela e funde para o jogo. <c>Imagem</c> = o
+/// nome do arquivo no <c>tmp</c> (PNG ou JPEG) com a captura da WebView; sem ela, a fusão parte do preto.
+/// </summary>
+public sealed record ShellMostrar(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Imagem = null) : ComandoShell;
+
+/// <summary>(v12, ADR-020) Só com o painel aberto: redesenha o quadro da pausa com os ajustes novos e responde <see cref="RunnerQuadro"/>.</summary>
+public sealed record ShellImagem(AjustesImagem Ajustes) : ComandoShell;
 
 /// <summary>Fecha o painel: o Runner se traz para a frente, aplica o latch e retoma.</summary>
 public sealed record ShellRetomar : ComandoShell;

@@ -159,9 +159,27 @@ internal static class MedicaoRewind
             passo.Add(tDes + tUns + tRun);
         }
 
-        // N×: N retro_run por tick de 60 Hz + a captura do relógio.
+        var (tick, fatorMax, sustentado) = MedirVelocidade(nucleo, anel, estado, o);
+
+        var custoCapturaMs = ser.Media + emp.Media;
+        var recomendado = PoliticaRewind.Recomendar(bytesPorCaptura, anel.BytesBuffers, custoCapturaMs, o.Segundos, o.TetoBytes);
+        Log.Info($"rewind: retro_run (ms) {run.Resumo()} · média {run.Media.ToString("0.000", inv)}");
+        Log.Info($"rewind: serialize (ms) {ser.Resumo()} · empilhar XOR+LZ4 (ms) {emp.Resumo()}");
+        Log.Info(string.Create(inv, $"rewind: chave comprimida {bytesChave.Media:N0} bytes · delta comprimido p50 {bytesDelta.P(50):N0} · p95 {bytesDelta.P(95):N0} · máx {bytesDelta.Max:N0} bytes · média por captura {bytesPorCaptura:N0} bytes ({bytesPorCaptura * 100 / tamanho:0.00}% do estado)"));
+        Log.Info(string.Create(inv, $"rewind: anel com {noAnel} capturas ({PoliticaRewind.SegundosCobertos(noAnel, o.Intervalo):0.0} s) em {memoria / 1048576.0:0.00} MB (buffers {anel.BytesBuffers / 1048576.0:0.00} MB) · descartadas {anel.Descartadas}"));
+        Log.Info($"rewind: passo do rewind (ms) {passo.Resumo()} · desempilhar {des.Resumo()} · unserialize {uns.Resumo()} · estados errados {erradas}/{noAnel}");
+        Log.Info(string.Create(inv, $"rewind: {o.Velocidade}x tick (ms) p50 {tick.P(50):0.00} · p95 {tick.P(95):0.00} · p99 {tick.P(99):0.00} · máx {tick.Max:0.00} · ticks > {TickMs:0.00} ms: {tick.AcimaDe(TickMs)}/{o.TicksVelocidade} · fator máx {fatorMax:0.0}x · sustentado {(sustentado ? "sim" : "não")}"));
+        Log.Info(string.Create(inv,
+            $"rewind-resumo nucleo={nucleo.NomeNucleo.Replace(' ', '_')} estado={tamanho} chave={o.CapturasPorChave} intervalo={o.Intervalo} serP50={ser.P(50):0.000} serP95={ser.P(95):0.000} empP50={emp.P(50):0.000} empP95={emp.P(95):0.000} deltaP50={bytesDelta.P(50):0} chaveMedia={bytesChave.Media:0} porCaptura={bytesPorCaptura:0} mb30s={memoria / 1048576.0:0.00} segundos={PoliticaRewind.SegundosCobertos(noAnel, o.Intervalo):0.0} passoP95={passo.P(95):0.000} erradas={erradas} runMedia={run.Media:0.000} tickP99={tick.P(99):0.00} fatorMax={fatorMax:0.0} sustentado={(sustentado ? "sim" : "nao")} recomendado={recomendado}"));
+        return erradas == 0;
+    }
+
+    /// <summary>N×: N retro_run por tick de 60 Hz + a captura do relógio (o anel recomeça vazio).</summary>
+    private static (Amostras Tick, double FatorMax, bool Sustentado) MedirVelocidade(Nucleo nucleo, AnelRewind anel, byte[] estado, OpcoesMedicao o)
+    {
         anel.Limpar();
         var tick = new Amostras(o.TicksVelocidade);
+        var sw = new Stopwatch();
         var total = Stopwatch.StartNew();
         for (var t = 0; t < o.TicksVelocidade; t++)
         {
@@ -178,18 +196,6 @@ internal static class MedicaoRewind
             tick.Add(sw.Elapsed.TotalMilliseconds);
         }
         var fatorMax = o.TicksVelocidade * o.Velocidade / total.Elapsed.TotalSeconds / 60;
-        var sustentado = tick.P(99) <= TickMs - FolgaMs;
-
-        var custoCapturaMs = ser.Media + emp.Media;
-        var recomendado = PoliticaRewind.Recomendar(bytesPorCaptura, anel.BytesBuffers, custoCapturaMs, o.Segundos, o.TetoBytes);
-        Log.Info($"rewind: retro_run (ms) {run.Resumo()} · média {run.Media.ToString("0.000", inv)}");
-        Log.Info($"rewind: serialize (ms) {ser.Resumo()} · empilhar XOR+LZ4 (ms) {emp.Resumo()}");
-        Log.Info(string.Create(inv, $"rewind: chave comprimida {bytesChave.Media:N0} bytes · delta comprimido p50 {bytesDelta.P(50):N0} · p95 {bytesDelta.P(95):N0} · máx {bytesDelta.Max:N0} bytes · média por captura {bytesPorCaptura:N0} bytes ({bytesPorCaptura * 100 / tamanho:0.00}% do estado)"));
-        Log.Info(string.Create(inv, $"rewind: anel com {noAnel} capturas ({PoliticaRewind.SegundosCobertos(noAnel, o.Intervalo):0.0} s) em {memoria / 1048576.0:0.00} MB (buffers {anel.BytesBuffers / 1048576.0:0.00} MB) · descartadas {anel.Descartadas}"));
-        Log.Info($"rewind: passo do rewind (ms) {passo.Resumo()} · desempilhar {des.Resumo()} · unserialize {uns.Resumo()} · estados errados {erradas}/{noAnel}");
-        Log.Info(string.Create(inv, $"rewind: {o.Velocidade}x tick (ms) p50 {tick.P(50):0.00} · p95 {tick.P(95):0.00} · p99 {tick.P(99):0.00} · máx {tick.Max:0.00} · ticks > {TickMs:0.00} ms: {tick.AcimaDe(TickMs)}/{o.TicksVelocidade} · fator máx {fatorMax:0.0}x · sustentado {(sustentado ? "sim" : "não")}"));
-        Log.Info(string.Create(inv,
-            $"rewind-resumo nucleo={nucleo.NomeNucleo.Replace(' ', '_')} estado={tamanho} chave={o.CapturasPorChave} intervalo={o.Intervalo} serP50={ser.P(50):0.000} serP95={ser.P(95):0.000} empP50={emp.P(50):0.000} empP95={emp.P(95):0.000} deltaP50={bytesDelta.P(50):0} chaveMedia={bytesChave.Media:0} porCaptura={bytesPorCaptura:0} mb30s={memoria / 1048576.0:0.00} segundos={PoliticaRewind.SegundosCobertos(noAnel, o.Intervalo):0.0} passoP95={passo.P(95):0.000} erradas={erradas} runMedia={run.Media:0.000} tickP99={tick.P(99):0.00} fatorMax={fatorMax:0.0} sustentado={(sustentado ? "sim" : "nao")} recomendado={recomendado}"));
-        return erradas == 0;
+        return (tick, fatorMax, tick.P(99) <= TickMs - FolgaMs);
     }
 }

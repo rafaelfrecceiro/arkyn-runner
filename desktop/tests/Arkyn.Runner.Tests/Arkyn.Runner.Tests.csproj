@@ -1,8 +1,10 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <!-- P/Invoke dos testes de energia (T-034): janela e mensagens simuladas. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- T-193: os testes da bancada de vídeo só existem onde ela existe (Debug e Bancada; nunca no Release). -->
+    <DefineConstants Condition="'$(Configuration)' == 'Debug' Or '$(Configuration)' == 'Bancada'">$(DefineConstants);BANCADA_VIDEO</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Arkyn.Runner\Arkyn.Runner.csproj" />

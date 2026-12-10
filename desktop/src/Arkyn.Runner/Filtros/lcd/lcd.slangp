@@ -1,0 +1,13 @@
+# Arkyn: filtro "lcd" (T-199, curadoria da T-200). Origem: libretro/slang-shaders@04d615b86b236e391a12306cb5feefc68d408e3c, handheld/zfast-lcd.slangp.
+# Os .slang ao lado são cópias sem mudança do mesmo commit; os parâmetros ficam escritos aqui (não herdam
+# o padrão do #pragma parameter), para trocar o commit não mudar a imagem.
+
+shaders = 1
+
+shader0 = zfast_lcd.slang
+filter_linear0 = true
+scale_type0 = viewport
+
+parameters = "BORDERMULT;GBAGAMMA"
+BORDERMULT = "14.000000"
+GBAGAMMA = "0.000000"

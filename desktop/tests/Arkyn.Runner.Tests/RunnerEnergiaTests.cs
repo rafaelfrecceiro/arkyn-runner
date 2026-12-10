@@ -105,7 +105,8 @@ public sealed partial class RunnerEnergiaTests : IDisposable
             new Recursos(true, [1, 2, 4, 6, 8, 12], 10),
             new RewindPedido(30, 1, 512),
             Volume: 0,
-            new EntradaPedido(AnalogicoNoDirecional: true));
+            new EntradaPedido(AnalogicoNoDirecional: true),
+            AjustesImagem.Padrao); // v12
         var arquivo = Path.Combine(_pasta, "pedido.json");
         File.WriteAllText(arquivo, JsonSerializer.Serialize(p, JsonPonte.Opcoes));
         return arquivo;

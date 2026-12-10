@@ -141,6 +141,9 @@ internal static class Curva
     /// <summary>Saída que acelera = <c>cubic-bezier(.4, 0, 1, 1)</c>.</summary>
     public static double Acelera(double x) => Bezier(0.4, 0, 1, 1, x);
 
+    /// <summary>(T-201) <c>ease-mola</c> = <c>cubic-bezier(.2, .9, .25, 1.15)</c>: passa um pouco do fim antes de assentar.</summary>
+    public static double Mola(double x) => Bezier(0.2, 0.9, 0.25, 1.15, x);
+
     public static double Bezier(double x1, double y1, double x2, double y2, double x)
     {
         if (x <= 0)

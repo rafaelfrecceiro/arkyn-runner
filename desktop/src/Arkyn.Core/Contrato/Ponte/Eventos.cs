@@ -51,10 +51,15 @@ public sealed record Discos(int Atual, int Total, IReadOnlyList<string> Nomes) :
     }
 }
 
-/// <summary><c>Quadro</c> é uma URL em <c>tmp.arkyn</c>. <c>Discos</c> (v9) omitido em jogo de um disco só.</summary>
+/// <summary>
+/// <c>Quadro</c> é uma URL em <c>tmp.arkyn</c>; v12: a imagem da <c>Area</c> como estava na tela (desde a T-197, um
+/// BMP 32 bits), e <c>Imagem</c> = os ajustes da sessão. <c>Discos</c> (v9) omitido em jogo de um disco só.
+/// </summary>
 public sealed record PainelAbrir(
     long Id,
     string Quadro,
+    Area Area,
+    AjustesImagem Imagem,
     IReadOnlyList<Slot> Slots,
     int Velocidade,
     Recursos Recursos,
@@ -64,11 +69,26 @@ public sealed record PainelAbrir(
 [JsonConverter(typeof(EnumCamel<MotivoEncerramento>))]
 public enum MotivoEncerramento { Saiu, Erro, Travou }
 
+/// <summary>
+/// v12: <c>Quadro</c> (URL <c>tmp.arkyn</c>) e <c>Area</c> vêm juntos e só com <c>motivo: 'saiu'</c>: o último quadro "como na
+/// tela", para a saída "Janela" quando o painel não estava aberto.
+/// </summary>
 public sealed record JogoEncerrado(
     long Id,
     long Segundos,
     MotivoEncerramento Motivo,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Erro? Erro = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Erro? Erro = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quadro = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Area? Area = null) : IJsonOnDeserialized
+{
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if ((Quadro is null) != (Area is null) || (Quadro is not null && Motivo != MotivoEncerramento.Saiu))
+        {
+            throw new JsonException("jogo.encerrado: quadro e area vêm juntos e só com motivo 'saiu'.");
+        }
+    }
+}
 
 [JsonConverter(typeof(EnumCamel<FaseAtualizacao>))]
 public enum FaseAtualizacao { Baixando, Aplicando }
@@ -113,12 +133,15 @@ public enum FaseSync { Buscando, Chegando, Aplicando }
 /// <summary>
 /// v11: <c>sync.progresso</c> (só durante o <c>jogo.abrir</c>). (v11, adendo 1, T-186) <c>Aparelho</c> = o nome do aparelho
 /// de onde vem o save (<c>aparelho.nome</c> do manifesto trazido; com mais de um, o da maior revisão), no <c>chegando</c> e
-/// no <c>aplicando</c>; falta no <c>buscando</c>.
+/// no <c>aplicando</c>; falta no <c>buscando</c>. (v12, adendo 1, T-212) <c>GravadoEm</c> = o <c>gravadoEm</c> do mesmo
+/// manifesto (o relógio de quem gravou, só para a legenda "continuando de hoje, 21:05 · do &lt;aparelho&gt;"), com a mesma
+/// regra de presença do <c>Aparelho</c>.
 /// </summary>
 public sealed record SyncProgresso(
     long Id,
     FaseSync Fase,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Aparelho = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Aparelho = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? GravadoEm = null);
 
 /// <summary>
 /// v11: <c>sync.status</c> (depois de cada envio ou falha). (v11, adendo 1, T-186) <c>Jogo</c> = o jogo de que o evento fala

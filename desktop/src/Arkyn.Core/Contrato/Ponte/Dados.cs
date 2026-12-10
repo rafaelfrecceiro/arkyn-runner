@@ -27,10 +27,13 @@ public sealed record ArquivoBios(string Arquivo, bool Ok, bool Obrigatoria);
 
 public sealed record BiosSistema(bool Exigida, bool Ok, IReadOnlyList<ArquivoBios> Arquivos);
 
-/// <summary><c>Cor</c> é o nome do token (<c>sis-snes</c>), como no <c>sistemas.json</c> (§6.3).</summary>
+/// <summary>
+/// <c>Cor</c> é o nome do token (<c>sis-snes</c>), como no <c>sistemas.json</c> (§6.3). <c>Imagem</c> (v12) vem do
+/// catálogo: o padrão dos ajustes e o filtro sugerido.
+/// </summary>
 public sealed record Sistema(
     SistemaId Id, string Nome, string Sigla, string Cor, int Total,
-    NucleoSistema Nucleo, BiosSistema Bios, Recursos Recursos);
+    NucleoSistema Nucleo, BiosSistema Bios, Recursos Recursos, ImagemSistema Imagem);
 
 [JsonConverter(typeof(EnumCamel<Identificacao>))]
 public enum Identificacao { Dat, Serial, Nome, Manual, Nao }
@@ -261,13 +264,18 @@ public sealed record ConfigSync(string? Pasta, string Aparelho)
 
 /// <summary>
 /// v9: sem o <c>vpsUrl</c> (A-06): o servidor fica só no <c>config.json</c> e no <c>ARKYN_VPS_URL</c>
-/// (<c>IConfigArkyn.VpsUrl</c>, fora da ponte); entram <c>Animacoes</c> e <c>Backup</c>. v11: <c>Sync</c>.
+/// (<c>IConfigArkyn.VpsUrl</c>, fora da ponte); entram <c>Animacoes</c> e <c>Backup</c>. v11: <c>Sync</c>. v12:
+/// <c>Imagem</c>, os ajustes por sistema (parcial: sistema ausente = <c>Sistema.imagem.padrao</c>; padrão <c>{}</c>).
 /// </summary>
 public sealed record Config(
     int VolumeSons, int VolumeMusica, int VolumeJogos, bool SonsLigados, bool MusicaLigada, string PastaBios,
-    Animacoes Animacoes, ConfigBackup Backup, Controles Controles, ConfigSync Sync);
+    Animacoes Animacoes, ConfigBackup Backup, Controles Controles, ConfigSync Sync,
+    IReadOnlyDictionary<SistemaId, AjustesImagem> Imagem);
 
-/// <summary><c>Partial&lt;Config&gt;</c> só no primeiro nível: <c>Controles</c>, <c>Backup</c> e <c>Sync</c>, se vierem, vêm inteiros.</summary>
+/// <summary>
+/// <c>Partial&lt;Config&gt;</c> só no primeiro nível: <c>Controles</c>, <c>Backup</c>, <c>Sync</c> e <c>Imagem</c> (v12), se
+/// vierem, vêm inteiros.
+/// </summary>
 public sealed record ConfigParcial(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? VolumeSons = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? VolumeMusica = null,
@@ -278,7 +286,8 @@ public sealed record ConfigParcial(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Animacoes? Animacoes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConfigBackup? Backup = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Controles? Controles = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConfigSync? Sync = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConfigSync? Sync = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<SistemaId, AjustesImagem>? Imagem = null);
 
 /// <summary>
 /// v11 (§4.8): os grupos indivisíveis da sincronização, como saem no fio: <c>sram-auto</c> (o <c>.srm</c> e o auto-save

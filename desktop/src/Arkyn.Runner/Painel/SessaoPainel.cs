@@ -16,7 +16,7 @@ namespace Arkyn.Runner.Painel;
 /// As linhas <c>[janelas]</c> do log levam o relógio de alto desempenho (QPC, o mesmo em todos os processos), que o
 /// Shell cruza com os seus tempos para medir cada fase.
 /// </summary>
-internal sealed class SessaoPainel(CanalPipe canal, nint hwnd, string pastaTmp, EntradaComLatch entrada)
+internal sealed class SessaoPainel(CanalPipe canal, nint hwnd, string pastaTmp, EntradaComLatch entrada, GravadorComoNaTela gravar)
 {
     private readonly VoltaAoPrimeiroPlano _volta = new(new JanelaWin32(hwnd));
     private int _n;
@@ -33,22 +33,71 @@ internal sealed class SessaoPainel(CanalPipe canal, nint hwnd, string pastaTmp, 
     /// <param name="slots">Os slots do jogo no formato do contrato (vazio nos spikes).</param>
     /// <param name="velocidade">A velocidade do M2 (§7.2 <c>velocidade</c>).</param>
     /// <param name="discos">(v9) Os discos do jogo; nulo num jogo de um disco só.</param>
-    public void Abrir(Nucleo nucleo, long qpcEvento, IReadOnlyList<Slot> slots, int velocidade, Discos? discos = null)
+    /// <param name="area">(v12) O retângulo do jogo na janela no último present.</param>
+    public void Abrir(long qpcEvento, Area area, IReadOnlyList<Slot> slots, int velocidade, Discos? discos = null)
     {
         var tratado = Stopwatch.GetTimestamp();
         _volta.Cancelar(); // B-012: painel de novo antes de o jogo conseguir a frente
         Aberto = true;
-        _n++;
-        var nome = $"quadro-{_n}.png";
-        if (nucleo.LarguraQuadro > 0)
-        {
-            QuadroPng.Gravar(Path.Combine(pastaTmp, nome), nucleo.Quadro, nucleo.LarguraQuadro, nucleo.AlturaQuadro, nucleo.Formato);
-        }
+        var quadro = GravarQuadro();
         var gravado = Stopwatch.GetTimestamp();
         var permitiu = Foco.PermitirPrimeiroPlano(canal.PidShell);
-        canal.Enviar(new RunnerPainel(nome, slots, velocidade, discos));
+        canal.Enviar(new RunnerPainel(quadro?.Nome ?? $"quadro-{_n}.bmp", quadro?.Area ?? area, slots, velocidade, discos));
         var enviado = Stopwatch.GetTimestamp();
         Log.Info(Linha($"painel n={_n} evento={qpcEvento} tratado={tratado} quadroMs={Ms(gravado - tratado)} enviado={enviado} permitiu={permitiu}"));
+    }
+
+    /// <summary>
+    /// (v25, T-197) O quadro "como na tela" (área e filtro, ADR-020) em <c>tmp\quadro-&lt;n&gt;.bmp</c>, com a área dele: o do
+    /// painel, o do <c>imagem</c> e o do <c>fim</c> com <c>saiu</c>. Só com o jogo parado. Apaga o <c>quadro-&lt;n-2&gt;</c> (a UI
+    /// ainda pode estar mostrando o anterior); a <c>ArrumacaoBoot</c> do Shell limpa o resto. Nulo antes do 1º quadro.
+    /// </summary>
+    public (string Nome, Area Area)? GravarQuadro()
+    {
+        _n++;
+        var nome = $"quadro-{_n}.bmp";
+        var area = gravar(Path.Combine(pastaTmp, nome), out var msLer, out var msGravar);
+        ApagarQuadro(_n - 2);
+        if (area is null)
+        {
+            return null;
+        }
+        Log.Info(Linha($"quadro n={_n} {area.Largura}x{area.Altura} lerMs={msLer:0.0} gravarMs={msGravar:0.0}"));
+        return (nome, area);
+    }
+
+    /// <summary>(v12, T-197) O <c>imagem</c> com o painel aberto: o quadro da pausa com os ajustes novos, já aplicados no vídeo.</summary>
+    public RunnerQuadro? Redesenhar() => GravarQuadro() is { } q ? new RunnerQuadro(q.Nome, q.Area) : null;
+
+    private void ApagarQuadro(int n)
+    {
+        if (n < 1)
+        {
+            return;
+        }
+        foreach (var extensao in new[] { ".bmp", ".png" })
+        {
+            try
+            {
+                File.Delete(Path.Combine(pastaTmp, $"quadro-{n}{extensao}"));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.Aviso($"Quadro antigo do painel não apagado (quadro-{n}{extensao}): {e.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// (v12, T-194) A janela apareceu no <c>mostrar</c>: o Runner se traz para a frente (o Shell já deu a permissão; na
+    /// recusa, as novas tentativas do B-012 pelo <see cref="Vigiar"/>) e arma o latch, como no <c>retomar</c>: o A que
+    /// abriu o jogo na UI não chega ao núcleo.
+    /// </summary>
+    public void Mostrado(double agora)
+    {
+        var foco = _volta.Comecar(agora);
+        var presos = entrada.Armar();
+        Log.Info(Linha($"mostrado foco={foco} presos=0x{presos:X4} t={Stopwatch.GetTimestamp()}"));
     }
 
     /// <param name="agora">Relógio do laço, em segundos (as novas tentativas de primeiro plano contam a partir dele).</param>
@@ -91,3 +140,6 @@ internal sealed class SessaoPainel(CanalPipe canal, nint hwnd, string pastaTmp, 
 
     private static string Linha(string texto) => "[janelas] " + texto;
 }
+
+/// <summary>(v25, T-197) Grava o quadro "como na tela" (o <see cref="Video.VideoSdl.GravarComoNaTela"/>); nulo = sem quadro.</summary>
+internal delegate Area? GravadorComoNaTela(string arquivo, out double msLer, out double msGravar);

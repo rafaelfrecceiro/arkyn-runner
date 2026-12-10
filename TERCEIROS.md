@@ -1,6 +1,6 @@
 # Componentes de terceiros
 
-O Arkyn Runner 0.4.2 usa os componentes abaixo. As versões são as fixadas em `desktop/Directory.Packages.props`.
+O Arkyn Runner 0.5.0 usa os componentes abaixo. As versões são as fixadas em `desktop/Directory.Packages.props`.
 
 ## Pacotes NuGet do Runner e do Core
 | Pacote | Versão | Licença | Para quê |
@@ -31,6 +31,16 @@ O Arkyn Runner 0.4.2 usa os componentes abaixo. As versões são as fixadas em `
 | Arquivo | Licença |
 |---|---|
 | `desktop/src/Arkyn.Runner/Hud/Fontes/Sora.ttf` (Sora, de google/fonts) | SIL Open Font License 1.1 (`OFL.txt` ao lado) |
+
+## Filtros de imagem
+| Componente | Origem | Licença |
+|---|---|---|
+| librashader 0.12.0 (`librashader.dll`, o runtime dos filtros) | [SnowflakePowered/librashader](https://github.com/SnowflakePowered/librashader), baixada do release oficial pelo build do Runner (alvo `ObterLibrashader` do `Arkyn.Runner.csproj`, com o SHA-256 do zip e da DLL conferidos); não fica no repositório | MPL-2.0 (`desktop/src/Arkyn.Runner/Filtros/LICENSE-librashader-MPL-2.0.md`) |
+| `Filtros/crt/` (crt-easymode, de EasyMode) | [libretro/slang-shaders](https://github.com/libretro/slang-shaders) no commit `04d615b86b236e391a12306cb5feefc68d408e3c`, os `.slang` sem mudança | GPL (`Filtros/LICENSE-GPL-2.0.txt`) |
+| `Filtros/crt-curvo/` (zfast_crt_curvature) e `Filtros/lcd/` (zfast_lcd), de Greg Hogan (SoltanGris42) | o mesmo commit | GPL-2.0 ou posterior |
+| `Filtros/suave/` (xbr-lv2 e b-spline, de Hyllian) | o mesmo commit | MIT (no cabeçalho de cada `.slang`) |
+
+Os `.slangp` são nossos (os passes e os parâmetros da curadoria); a tabela dos blobs de cada `.slang` está em `Filtros/LEIA-ME.md`.
 
 ## Índice de identificação
 O `desktop/src/Arkyn.Core/Identificacao/identificacao.db` é gerado pela `desktop/ferramentas/Arkyn.Dats/` a partir dos DATs do [libretro/libretro-database](https://github.com/libretro/libretro-database) no commit `349eee8f742f3990570f210b2f15da7614acab88` (lista dos DATs e SHA-256 de cada um em `desktop/ferramentas/Arkyn.Dats/dats.json`). Os DATs vêm dos projetos No-Intro e Redump, distribuídos pelo libretro-database.

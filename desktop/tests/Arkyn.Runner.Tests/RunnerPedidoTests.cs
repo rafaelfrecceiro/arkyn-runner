@@ -337,7 +337,8 @@ public sealed class RunnerPedidoTests : IDisposable
             new Recursos(true, [1, 2, 4, 6, 8, 12], slots),
             new RewindPedido(30, 1, 512),
             Volume: volume,
-            entrada ?? EntradaPedido.Do(Arkyn.Core.Catalogo.LeitorCatalogo.Embutido.Catalogo.Sistema(sistema)!.Entrada)); // v10
+            entrada ?? EntradaPedido.Do(Arkyn.Core.Catalogo.LeitorCatalogo.Embutido.Catalogo.Sistema(sistema)!.Entrada), // v10
+            AjustesImagem.Padrao); // v12
         var arquivo = Path.Combine(_pasta, $"pedido-{Guid.NewGuid():N}.json");
         File.WriteAllText(arquivo, JsonSerializer.Serialize(p, JsonPonte.Opcoes));
         return arquivo;

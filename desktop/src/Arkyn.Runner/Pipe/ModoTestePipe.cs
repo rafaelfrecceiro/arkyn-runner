@@ -25,6 +25,10 @@ namespace Arkyn.Runner.Pipe;
 /// <c>jogo.tempoS</c> do pedido + segundos desde o começo, como no laço de verdade.
 /// <c>--sair-aos S</c> (v7) sai sozinho S segundos depois do começo, sem comando do Shell: grava o auto e emite
 /// <c>fim</c> <c>saiu</c>, como o atalho Sair do jogo do laço de verdade.
+/// (v12, T-194) Com <c>abertura</c> no pedido, manda <c>carregado</c> e espera o <c>mostrar</c> (com batimento), como o
+/// laço de verdade: <c>sair</c> antes dele sai sem gravar nada (nem o auto) e com o <c>fim</c> sem quadro; o <c>pronto</c>
+/// só sai depois do <c>mostrar</c>. Na saída depois do jogo, o <c>fim</c> leva o último quadro (<c>tmp\quadro-N.png</c>)
+/// e a <see cref="AreaFalsa"/>.
 /// (v9, T-117) Com um <c>.m3u</c> no <c>jogo.caminho</c>, o falso tem um disco por linha: o <c>painel</c> leva os
 /// <c>discos</c>, o comando <c>disco</c> troca e retoma, e os slots gravam e restauram o disco, como no laço de verdade.
 /// </summary>
@@ -32,6 +36,9 @@ internal static class ModoTestePipe
 {
     public const string NomeNucleo = "Teste";
     public const string VersaoNucleo = "1";
+
+    /// <summary>(v12) O falso não tem janela: a <c>area</c> do <c>painel</c> é a de um 4:3 numa tela de 1920×1080.</summary>
+    public static readonly Area AreaFalsa = new(240, 0, 1440, 1080);
 
     public static int Rodar(PedidoJogo p, string nomePipe, double congelarS, double painelAosS = 0, double sairAosS = 0)
     {
@@ -65,6 +72,11 @@ internal static class ModoTestePipe
                 return (int)CodigoSaidaRunner.SaveIncompativel;
             }
 
+            if (p.Abertura is not null && !EsperarMostrar(canal, acordar, p.Pastas.Tmp, congelarS))
+            {
+                canal.Enviar(new RunnerFim(0, MotivoEncerramento.Saiu)); // nada gravado: o jogo não começou
+                return (int)CodigoSaidaRunner.Ok;
+            }
             relogio.Start();
             canal.Enviar(new RunnerPronto(0, $"{NomeNucleo} {VersaoNucleo}"));
             var proximoBatimento = 2.0;
@@ -95,12 +107,22 @@ internal static class ModoTestePipe
                     var nome = $"quadro-{++quadros}.png";
                     Directory.CreateDirectory(p.Pastas.Tmp);
                     File.WriteAllBytes(Path.Combine(p.Pastas.Tmp, nome), fonte.CapturarPng()());
-                    canal.Enviar(new RunnerPainel(nome, repositorio.ParaContrato(RepositorioSlots.UrlBase(p.Jogo.Sistema, p.Jogo.Chave)), tratador.Velocidade,
+                    canal.Enviar(new RunnerPainel(nome, AreaFalsa, repositorio.ParaContrato(RepositorioSlots.UrlBase(p.Jogo.Sistema, p.Jogo.Chave)), tratador.Velocidade,
                         discos?.ParaContrato()));
                     Log.Info($"Modo de teste: painel aberto ({nome}).");
                 }
                 while (canal.TentarLer(out var comando))
                 {
+                    if (comando is ShellImagem imagem && painelAberto)
+                    {
+                        // v12 (T-197): o quadro falso de novo e a área que o Runner daria a um quadro de 256x224 em 1920x1080.
+                        var nomeImagem = $"quadro-{++quadros}.png";
+                        File.WriteAllBytes(Path.Combine(p.Pastas.Tmp, nomeImagem), fonte.CapturarPng()());
+                        var area = Video.AreaJogo.ParaArea(Video.AreaJogo.Calcular(1920, 1080, 256, 224, 4f / 3, imagem.Ajustes));
+                        canal.Enviar(new RunnerQuadro(nomeImagem, area));
+                        Log.Info($"Modo de teste: imagem → {nomeImagem} ({area.X},{area.Y} {area.Largura}x{area.Altura}).");
+                        continue;
+                    }
                     var acao = tratador.Tratar(comando);
                     Log.Info($"Modo de teste: {comando.GetType().Name} → {acao}.");
                     if (acao == AcaoLaco.Reiniciar)
@@ -140,9 +162,59 @@ internal static class ModoTestePipe
             {
                 Log.Erro("O auto-save não terminou de gravar em 5 s.");
             }
-            canal.Enviar(new RunnerFim((long)relogio.Elapsed.TotalSeconds, MotivoEncerramento.Saiu));
+            // v12: o último quadro e a área no fim, para a saída "Janela" da UI.
+            var ultimo = $"quadro-{++quadros}.png";
+            Directory.CreateDirectory(p.Pastas.Tmp);
+            File.WriteAllBytes(Path.Combine(p.Pastas.Tmp, ultimo), fonte.CapturarPng()());
+            canal.Enviar(new RunnerFim((long)relogio.Elapsed.TotalSeconds, MotivoEncerramento.Saiu, ultimo, AreaFalsa));
         }
         return (int)CodigoSaidaRunner.Ok;
+    }
+
+    /// <summary>(v12) <c>carregado</c> e a espera do <c>mostrar</c>. Falso = <c>sair</c> (ou o pipe fechou) antes dele.</summary>
+    private static bool EsperarMostrar(CanalPipe canal, AutoResetEvent acordar, string pastaTmp, double congelarS)
+    {
+        canal.Enviar(new RunnerCarregado());
+        Log.Info("Modo de teste: carregado; esperando o mostrar.");
+        var espera = Stopwatch.StartNew();
+        var proximoBatimento = 2.0;
+        while (true)
+        {
+            if (congelarS > 0 && espera.Elapsed.TotalSeconds >= congelarS)
+            {
+                Log.Aviso($"Modo de teste: congelado aos {congelarS:0.#} s, antes do mostrar.");
+                Thread.Sleep(Timeout.Infinite);
+            }
+            while (canal.TentarLer(out var comando))
+            {
+                switch (Laco.AberturaJogo.Classificar(comando))
+                {
+                    case Laco.ComandoAntesDeMostrar.Mostrar:
+                        var imagem = ((ShellMostrar)comando).Imagem;
+                        Log.Info(imagem is null
+                            ? "Modo de teste: mostrar sem imagem (fusão do preto)."
+                            : $"Modo de teste: mostrar com {imagem} ({(Video.ImagemAbertura.NomeValido(imagem) && File.Exists(Path.Combine(pastaTmp, imagem)) ? "no tmp" : "ausente ou recusada: fusão do preto")}).");
+                        return true;
+                    case Laco.ComandoAntesDeMostrar.Sair:
+                        Log.Info("Modo de teste: sair antes do mostrar; nada gravado.");
+                        return false;
+                    default:
+                        Log.Erro($"Modo de teste: comando {comando.GetType().Name} antes do mostrar: ignorado (§7.2 v12).");
+                        break;
+                }
+            }
+            if (canal.Fechado)
+            {
+                Log.Aviso("O Shell fechou o pipe antes do mostrar: saindo sem gravar.");
+                return false;
+            }
+            if (espera.Elapsed.TotalSeconds >= proximoBatimento)
+            {
+                canal.Enviar(new RunnerBatimento(0));
+                proximoBatimento += 2.0;
+            }
+            acordar.WaitOne(50);
+        }
     }
 
     /// <summary>Os discos do falso: um por linha do <c>.m3u</c>, começando no primeiro (como o núcleo de verdade).</summary>

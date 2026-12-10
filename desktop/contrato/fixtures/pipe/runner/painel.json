@@ -1,6 +1,7 @@
 {
   "e": "painel",
   "quadro": "quadro-7.png",
+  "area": { "x": 240, "y": 0, "largura": 1440, "altura": 1080 },
   "slots": [
     { "slot": "auto", "vazio": false, "criadoEm": "2026-12-05T22:31:00-03:00", "miniatura": "https://saves.arkyn/snes/c-4aaf35a1/auto.png?v=1796520660000", "tempoS": 4920 },
     { "slot": 1, "vazio": false, "criadoEm": "2026-12-04T23:12:00-03:00", "miniatura": "https://saves.arkyn/snes/c-4aaf35a1/slot-01.png?v=1796437920000", "tempoS": 3210 },

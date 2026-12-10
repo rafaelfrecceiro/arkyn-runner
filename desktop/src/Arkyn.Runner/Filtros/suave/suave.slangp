@@ -1,0 +1,47 @@
+# Arkyn: filtro "suave" (T-199, curadoria da T-200). Origem: libretro/slang-shaders@04d615b86b236e391a12306cb5feefc68d408e3c, edge-smoothing/xbr/xbr-lv2.slangp.
+# Os .slang ao lado são cópias sem mudança do mesmo commit; os parâmetros ficam escritos aqui (não herdam
+# o padrão do #pragma parameter), para trocar o commit não mudar a imagem.
+
+shaders = 6
+
+shader0 = linearize.slang
+scale_type0 = source
+scale0 = 1.000000
+filter_linear0 = false
+alias0 = XbrSource
+
+shader1 = xbr-lv2-pass0.slang
+scale_type1 = source
+scale1 = 1.000000
+filter_linear1 = false
+
+shader2 = xbr-lv2-pass1.slang
+scale_type2 = source
+scale2 = 3.000000
+filter_linear2 = false
+
+shader3 = b-spline-x.slang
+filter_linear3 = false
+scale_type_x3 = viewport
+scale_type_y3 = source
+scale3 = 1.000000
+
+shader4 = b-spline-y.slang
+filter_linear4 = false
+scale_type4 = viewport
+scale4 = 1.000000
+
+shader5 = delinearize.slang
+scale_type5 = source
+scale5 = 1.000000
+filter_linear5 = false
+
+parameters = "SMALL_DETAILS;WP4;KA;XBR_EQ_THRESHOLD;FD;XBR_BLENDING;InputGamma;OutputGamma"
+SMALL_DETAILS = "1.000000"
+WP4 = "0.800000"
+KA = "0.350000"
+XBR_EQ_THRESHOLD = "0.260000"
+FD = "0.000000"
+XBR_BLENDING = "1.000000"
+InputGamma = "1.000000"
+OutputGamma = "1.000000"

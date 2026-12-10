@@ -15,7 +15,8 @@ internal enum IconeAviso { Salvo, Carregado, Slot, Captura, Reiniciado, Falha, A
 /// (T-134, 3A) Carregou um slot num sistema com rewind: a pílula ganha "Segure &lt;combo do rebobinar&gt; para desfazer"
 /// e fica <see cref="AvisosHud.DuracaoDesfazerS"/>.
 /// </param>
-internal readonly record struct Aviso(string Texto, IconeAviso Icone, bool Desfazer = false);
+/// <param name="Miniatura">(T-201) Salvou ou carregou um slot numerado: o PNG dele (o quadro cru) vai no lugar do ícone.</param>
+internal readonly record struct Aviso(string Texto, IconeAviso Icone, bool Desfazer = false, string? Miniatura = null);
 
 /// <summary>
 /// Pílulas de aviso das funções da central (§6.4, T-096): uma por vez no alto, e a mais nova substitui a anterior.
@@ -51,11 +52,11 @@ internal sealed class AvisosHud
     /// <summary>Quanto tempo o aviso fica na tela.</summary>
     public static double Duracao(Aviso a) => a.Desfazer ? DuracaoDesfazerS : Duracao(a.Icone);
 
-    public void Mostrar(string texto, IconeAviso icone, bool desfazer = false)
+    public void Mostrar(string texto, IconeAviso icone, bool desfazer = false, string? miniatura = null)
     {
         lock (_trava)
         {
-            _aviso = new Aviso(texto, icone, desfazer);
+            _aviso = new Aviso(texto, icone, desfazer, miniatura);
             _desde = _agora();
             _serie++;
         }

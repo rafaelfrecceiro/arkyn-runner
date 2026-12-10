@@ -207,5 +207,14 @@
   "volume": 100,
   "entrada": {
     "analogicoNoDirecional": true
-  }
+  },
+  "imagem": {
+    "proporcao": "nucleo",
+    "escalaInteira": false,
+    "filtro": "crt"
+  },
+  "abertura": {
+    "fusaoMs": 250
+  },
+  "animacoes": "completas"
 }

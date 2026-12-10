@@ -1,0 +1,19 @@
+# Arkyn: filtro "crt-curvo" (T-199, curadoria da T-200). Origem: libretro/slang-shaders@04d615b86b236e391a12306cb5feefc68d408e3c, crt/zfast-crt-curvature.slangp.
+# Os .slang ao lado são cópias sem mudança do mesmo commit; os parâmetros ficam escritos aqui (não herdam
+# o padrão do #pragma parameter), para trocar o commit não mudar a imagem.
+
+shaders = 1
+
+shader0 = zfast_crt_curvature.slang
+filter_linear0 = true
+scale_type0 = viewport
+
+parameters = "BLURSCALEX;LOWLUMSCAN;HILUMSCAN;BRIGHTBOOST;MASK_DARK;MASK_FADE;CURVE;CORNER"
+BLURSCALEX = "0.300000"
+LOWLUMSCAN = "6.000000"
+HILUMSCAN = "8.000000"
+BRIGHTBOOST = "1.250000"
+MASK_DARK = "0.250000"
+MASK_FADE = "0.800000"
+CURVE = "0.030000"
+CORNER = "0.300000"

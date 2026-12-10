@@ -13,7 +13,10 @@ namespace Arkyn.Core.Contrato.Pipe;
 /// </summary>
 /// <remarks>
 /// Subiu do Runner para o Core na T-020 (o Shell grava na T-022, o Runner lê). <c>controles</c> (v7) é validado no
-/// formato; pedido escrito à mão pode omitir (o Runner usa o padrão de fábrica).
+/// formato; pedido escrito à mão pode omitir (o Runner usa o padrão de fábrica). <c>imagem</c> (v12, ADR-020) = os
+/// ajustes efetivos (<c>Config.imagem[sistema]</c> ou o padrão do catálogo), obrigatório. <c>abertura</c> (v12, ADR-027):
+/// com ela, o Runner nasce escondido, manda <c>carregado</c> e espera o <c>mostrar</c>; sem ela (bancada, linha de
+/// comando), mostra a janela assim que carrega. O modo efetivo de animações é opcional; ausente vale como completas.
 /// </remarks>
 public sealed record PedidoJogo(
     JogoPedido Jogo,
@@ -24,7 +27,16 @@ public sealed record PedidoJogo(
     RewindPedido Rewind,
     int Volume,
     EntradaPedido Entrada,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Controles? Controles = null);
+    AjustesImagem Imagem,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Controles? Controles = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AberturaPedido? Abertura = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Animacoes? Animacoes = null);
+
+/// <summary>(v12, ADR-027) A fusão da captura da WebView para o jogo, de 0 a 1.000 ms (o Shell manda 250, ou 200 com animações reduzidas).</summary>
+public sealed record AberturaPedido(int FusaoMs)
+{
+    public const int FusaoMaximaMs = 1000;
+}
 
 /// <summary>
 /// (v10, T-159; §6.4 "Analógico como direcional") <c>AnalogicoNoDirecional</c> = o <c>sistemas.json</c> diz que o controle
@@ -129,6 +141,7 @@ public static partial class LeitorPedido
             "recursos.velocidades precisa ter valores de 1 a 32");
         Exigir(p.Entrada.Dispositivo is null || p.Entrada.Dispositivo.Trim().Length > 0, "entrada.dispositivo não pode ser vazio"); // v10
         Exigir(p.Recursos.Slots is >= 0 and <= NumeroSlot.Maximo, $"recursos.slots fora de 0..{NumeroSlot.Maximo} (RN-13)");
+        Exigir(p.Abertura is null or { FusaoMs: >= 0 and <= AberturaPedido.FusaoMaximaMs }, $"abertura.fusaoMs fora de 0..{AberturaPedido.FusaoMaximaMs}"); // v12
         // v21 (T-176): os nomes viram arquivos na pasta do jogo e na da sessão; nada de caminho.
         Exigir(p.Nucleo.Salvos is null || p.Nucleo.Salvos.All(s => NomeSimples(s.Nome) && NomeSimples(s.Padrao.Replace("*", "x", StringComparison.Ordinal))
             && s.Padrao.Count(c => c == '*') == 1), "nucleo.salvos com nome ou padrão fora do formato");

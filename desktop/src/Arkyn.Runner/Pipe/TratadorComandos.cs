@@ -72,6 +72,14 @@ internal sealed class TratadorComandos(Action<MensagemRunner> enviar, SlotsJogo?
             case ShellApagar a:
                 Responder(slots!.Apagar(a.Slot), new RunnerSlot(AcaoSlot.Apagado, a.Slot));
                 return AcaoLaco.Nada;
+            case ShellMostrar:
+                // v12: o mostrar só existe com a abertura no pedido (T-194); sem ela, a janela já apareceu ao carregar.
+                Log.Info("Mostrar recebido: a janela já está à vista.");
+                return AcaoLaco.Nada;
+            case ShellImagem:
+                // v12 (T-197): quem tem o vídeo trata o imagem antes (o laço e o --teste-pipe); aqui só chega sem painel.
+                Responder(new ErroSlot(CodigoErro.Invalido, "A imagem só muda com o painel aberto."), null);
+                return AcaoLaco.Nada;
             default:
                 Log.Erro($"Comando do pipe sem tratamento: {comando.GetType().Name}");
                 return AcaoLaco.Nada;

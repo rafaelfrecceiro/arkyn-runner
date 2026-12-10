@@ -51,18 +51,21 @@ internal sealed class ControleRedesenho
 /// (<see cref="IndicadorAcelerarSkia"/>, V1 da T-161), redesenhado só quando a velocidade ou a saída mudam, com a
 /// opacidade (<see cref="IndicadorAcelerar"/>) composta a cada quadro na textura e no desfoque. Nada disso entra na
 /// captura (F8) nem na miniatura do slot, que usam o quadro do núcleo.
+/// (T-201) As pílulas entram, saem, trocam e pulsam (<see cref="MovimentoPilula"/>) só pela posição e pela opacidade das
+/// texturas prontas: a que sai fica na textura anterior, e o ícone das falhas tem textura própria para o pulso. No salvar
+/// e no carregar de um slot, a miniatura do slot vai no lugar do ícone.
 /// </summary>
 internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
 {
     private readonly PilulaSkia _pilula;
     private readonly ControleRedesenho _controle = new();
+    private readonly MovimentoPilula _movimento = new();
     private readonly FotoHud? _foto = FotoHud.DoAmbiente();
-    private readonly FundoVidro _fundo = new();
     private readonly Stopwatch _sw = new();
     private readonly Amostras _tempos = new(4096);
-    private SDL_Texture* _textura;
-    private int _texLargura, _texAltura;
-    private ImagemPilula _imagem;
+    private PilulaNaTela _atual = new();
+    private PilulaNaTela _anterior = new();
+    private int _redesenhos;
     private bool _desligado;
 
     private bool _voltando, _acelerando;
@@ -107,7 +110,23 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
     }
 
     /// <summary>Redesenhos com o SkiaSharp desde o começo (o teste e o log conferem que não é por quadro).</summary>
-    public int Redesenhos => _controle.Redesenhos;
+    public int Redesenhos => _redesenhos;
+
+    /// <summary>(T-201) Animações reduzidas: as pílulas entram e saem só por opacidade, sem pulso.</summary>
+    public bool AnimacoesReduzidas
+    {
+        get => _movimento.Reduzidas;
+        set => _movimento.Reduzidas = value;
+    }
+
+    /// <summary>(T-201, <c>--vitrine-movimento</c>) Um relógio no lugar do de verdade (o HUD e os avisos andam nele).</summary>
+    public Func<double>? RelogioDeTeste { get; set; }
+
+    /// <summary>(T-201, <c>--vitrine-movimento</c>) A foto deste quadro no <c>ARKYN_FOTO_HUD</c>, pelo nome (sem extensão).</summary>
+    public string? FotoNoQuadro { get; set; }
+
+    /// <summary>Segundos do relógio do HUD: o das animações e o dos avisos (<see cref="AvisosHud"/>).</summary>
+    public double Agora() => RelogioDeTeste?.Invoke() ?? _relogio.Elapsed.TotalSeconds;
 
     /// <summary>(v7, T-096) As pílulas de aviso das funções da central; nulo = sem avisos.</summary>
     public AvisosHud? Avisos { get; set; }
@@ -122,7 +141,7 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
     public int MontagensCola { get; private set; }
 
     /// <summary>(T-104) Entrar no jogo (1º quadro mostrado) ou voltar do painel: a cola entra por 5 s.</summary>
-    public void MostrarCola() => _tempoCola.Comecar(_relogio.Elapsed.TotalSeconds);
+    public void MostrarCola() => _tempoCola.Comecar(Agora());
 
     /// <summary>(T-162) Redesenhos do chip do acelerar desde o começo (o log confere que não é por quadro).</summary>
     public int RedesenhosChip { get; private set; }
@@ -132,11 +151,15 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
     {
         MostrarCola();
         _tempoChip.Esconder();
-        _voltaDoPainel = _relogio.Elapsed.TotalSeconds;
+        _voltaDoPainel = Agora();
     }
 
-    /// <summary>(T-104) O painel abriu: a cola some na hora.</summary>
-    public void EsconderCola() => _tempoCola.Esconder();
+    /// <summary>(T-104) O painel abriu: a cola some na hora. (T-201) As pílulas também, sem a saída.</summary>
+    public void EsconderCola()
+    {
+        _tempoCola.Esconder();
+        _movimento.Esconder();
+    }
 
     /// <summary>Uma vez por volta do laço, antes do present: o que a pílula deve mostrar.</summary>
     /// <param name="velocidadePainel">(T-104) A velocidade do painel ("Acelerar 4×" na cola).</param>
@@ -184,13 +207,19 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
         {
             return;
         }
-        var agora = _relogio.Elapsed.TotalSeconds;
+        var agora = Agora();
         var combo = _aviso is { Desfazer: true } ? ComboRebobinar(Origem.Atual(_controleConectado)) : null;
         var e = EstadoHud.Calcular(_voltando, _segundosNoAnel, _segundosAlvo, altura, _aviso, combo, _segundosAteMarca, _podeSoltar);
         _tempoCola.ObservarPilula(e.Indicador, _serieAviso, agora); // uma pílula nova esconde a cola (T-104)
         var colaParada = DesenharCola(renderer, largura, altura, jogo, destinoJogo, agora);
         var chip = DesenharChip(renderer, altura, jogo, destinoJogo, agora);
-        if (DesenharPilula(renderer, largura, jogo, destinoJogo, e))
+        if (FotoNoQuadro is { } pedida)
+        {
+            DesenharPilula(renderer, largura, jogo, destinoJogo, e, agora);
+            _foto?.Nomeada(renderer, pedida, largura, altura);
+            FotoNoQuadro = null;
+        }
+        else if (DesenharPilula(renderer, largura, jogo, destinoJogo, e, agora))
         {
             _foto?.Talvez(renderer, e.Indicador, largura, altura, TextoFoto(e));
         }
@@ -254,23 +283,68 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
         _ => e.Texto,
     };
 
-    private bool DesenharPilula(SDL_Renderer* renderer, int largura, SDL_Texture* jogo, SDL_FRect destinoJogo, EstadoHud e)
+    /// <summary>
+    /// (T-201) A identidade da pílula para o movimento: o mesmo indicador (e, nos avisos, a mesma série) é a mesma pílula,
+    /// mesmo que o conteúdo mude (os segundos do Rebobinando, o combo do desfazer); outra identidade é entrada ou troca.
+    /// </summary>
+    internal static long Chave(EstadoHud e, long serieAviso) => e.Indicador switch
     {
-        if (_controle.Mudou(e) && !Redesenhar(renderer, e))
+        Indicador.Nenhum => 0,
+        Indicador.Aviso => 3 + (4 * serieAviso),
+        _ => (long)e.Indicador,
+    };
+
+    /// <summary>(T-201) Pulsam as falhas e os alertas (o triângulo); o sucesso, não.</summary>
+    internal static bool Pulsa(EstadoHud e) => e.Indicador == Indicador.Aviso && e.Icone is IconeAviso.Falha or IconeAviso.Alerta;
+
+    /// <summary>
+    /// A pílula do alto: redesenha só quando o estado muda (ou entra uma nova na textura livre) e compõe, a cada quadro,
+    /// a atual e a que sai com a posição e a opacidade do <see cref="MovimentoPilula"/>. Verdadeiro = a atual está parada
+    /// na tela, sem outra saindo (a hora da foto).
+    /// </summary>
+    private bool DesenharPilula(SDL_Renderer* renderer, int largura, SDL_Texture* jogo, SDL_FRect destinoJogo, EstadoHud e, double agora)
+    {
+        var mudanca = _movimento.Observar(Chave(e, _serieAviso), Pulsa(e), agora);
+        if (mudanca is MudancaPilula.Trocou or MudancaPilula.Saiu)
+        {
+            (_atual, _anterior) = (_anterior, _atual); // a que estava na tela vira a anterior, intacta
+        }
+        var mudou = _controle.Mudou(e);
+        if (e.Indicador != Indicador.Nenhum && (mudou || mudanca is MudancaPilula.Entrou or MudancaPilula.Trocou) && !Redesenhar(renderer, e))
         {
             return false;
         }
-        if (_controle.Atual.Indicador == Indicador.Nenhum || _textura == null)
+        var q = _movimento.Quadro(agora);
+        if (q.Anterior.Visivel)
+        {
+            Compor(renderer, _anterior, q.Anterior, largura, jogo, destinoJogo);
+        }
+        if (!q.Atual.Visivel || e.Indicador == Indicador.Nenhum)
         {
             return false;
         }
-        var (x, y) = _imagem.Posicao(largura, e.Escala);
-        var pilula = new SDL_FRect { x = x + _imagem.PilulaX, y = y + _imagem.PilulaY, w = _imagem.PilulaLargura, h = _imagem.PilulaAltura };
-        _fundo.Desenhar(renderer, jogo, destinoJogo, pilula, e.Escala);
-        var origem = new SDL_FRect { x = 0, y = 0, w = _imagem.Largura, h = _imagem.Altura };
-        var destino = new SDL_FRect { x = x, y = y, w = _imagem.Largura, h = _imagem.Altura };
-        SDL_RenderTexture(renderer, _textura, &origem, &destino);
-        return true;
+        Compor(renderer, _atual, q.Atual, largura, jogo, destinoJogo);
+        return q.Atual == QuadroPilula.Parada && !q.Anterior.Visivel;
+    }
+
+    /// <summary>(T-201) Uma pílula pronta, deslocada e esmaecida: o desfoque atrás, a textura e o ícone do pulso por cima.</summary>
+    private static void Compor(SDL_Renderer* renderer, PilulaNaTela p, QuadroPilula q, int largura, SDL_Texture* jogo, SDL_FRect destinoJogo)
+    {
+        if (!p.Pilula.Pronta)
+        {
+            return;
+        }
+        var img = p.Pilula.Imagem;
+        var (x, y) = img.Posicao(largura, p.Escala);
+        var dy = MathF.Round((float)(q.Y * p.Escala)); // pixel inteiro: a textura é composta 1:1
+        var op = (float)q.Opacidade;
+        var caixa = new SDL_FRect { x = x + img.PilulaX, y = y + img.PilulaY + dy, w = img.PilulaLargura, h = img.PilulaAltura };
+        p.Fundo.Desenhar(renderer, jogo, destinoJogo, caixa, p.Escala, op);
+        p.Pilula.Desenhar(renderer, x, y + dy, op);
+        if (p.IconeAParte)
+        {
+            p.Icone.DesenharEscalado(renderer, x + p.CentroIcone.X, y + dy + p.CentroIcone.Y, (float)(q.EscalaIcone / MovimentoPilula.PicoPulso), op);
+        }
     }
 
     /// <summary>
@@ -336,32 +410,29 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
         return q.Parada;
     }
 
+    /// <summary>
+    /// O SkiaSharp desenha o estado na textura da pílula atual (BGRA pré-multiplicado = ARGB8888 da SDL) e, nas que
+    /// pulsam, o ícone na textura própria. Textura que não sai = o jogo segue sem os indicadores.
+    /// </summary>
     private bool Redesenhar(SDL_Renderer* renderer, EstadoHud e)
     {
         _sw.Restart();
-        var img = _pilula.Desenhar(e);
-        if (img.Largura > _texLargura || img.Altura > _texAltura)
+        var pulsa = Pulsa(e);
+        var ok = _atual.Pilula.Enviar(renderer, _pilula.Desenhar(e, semIcone: pulsa));
+        _atual.Escala = e.Escala;
+        _atual.IconeAParte = pulsa;
+        _atual.CentroIcone = _pilula.CentroIcone;
+        if (ok && pulsa)
         {
-            if (_textura != null)
-            {
-                SDL_DestroyTexture(_textura);
-            }
-            _texLargura = Math.Max(img.Largura, _texLargura);
-            _texAltura = Math.Max(img.Altura, _texAltura);
-            // BGRA na memória = ARGB8888 da SDL; o SkiaSharp entrega alfa pré-multiplicado.
-            _textura = SDL_CreateTexture(renderer, SDL_PixelFormat.SDL_PIXELFORMAT_ARGB8888, SDL_TextureAccess.SDL_TEXTUREACCESS_STREAMING, _texLargura, _texAltura);
-            if (_textura == null)
-            {
-                Log.Aviso("HUD: textura da pílula não criada (" + SDL_GetError() + "); o jogo segue sem os indicadores.");
-                _desligado = true;
-                return false;
-            }
-            SDL_SetTextureBlendMode(_textura, SDL_BlendMode.SDL_BLENDMODE_BLEND_PREMULTIPLIED);
-            SDL_SetTextureScaleMode(_textura, SDL_ScaleMode.SDL_SCALEMODE_NEAREST); // 1:1 em pixel inteiro
+            ok = _atual.Icone.Enviar(renderer, _pilula.DesenharIcone(e));
         }
-        var area = new SDL_Rect { x = 0, y = 0, w = img.Largura, h = img.Altura };
-        SDL_UpdateTexture(_textura, &area, img.Pixels, img.Passo);
-        _imagem = img;
+        if (!ok)
+        {
+            Log.Aviso("HUD: o jogo segue sem os indicadores do alto.");
+            _desligado = true;
+            return false;
+        }
+        _redesenhos++;
         _tempos.Add(_sw.Elapsed.TotalMilliseconds);
         return true;
     }
@@ -398,17 +469,39 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
         _texColaAnterior.Dispose();
         _fundoCola.Dispose();
         _cola.Dispose();
-        if (_controle.Redesenhos > 0)
+        if (_redesenhos > 0)
         {
-            Log.Info($"HUD: {_controle.Redesenhos} redesenho(s) da pílula; tempo por redesenho (SkiaSharp + textura, ms) {_tempos.Resumo("0.00")}");
+            Log.Info($"HUD: {_redesenhos} redesenho(s) da pílula; tempo por redesenho (SkiaSharp + textura, ms) {_tempos.Resumo("0.00")}");
         }
-        if (_textura != null)
-        {
-            SDL_DestroyTexture(_textura);
-            _textura = null;
-        }
-        _fundo.Dispose();
+        _atual.Dispose();
+        _anterior.Dispose();
         _pilula.Dispose();
+    }
+}
+
+/// <summary>
+/// (T-201) Uma pílula composta na tela: a textura dela, o ícone à parte (as que pulsam), o desfoque atrás e a escala em
+/// que foi desenhada. Há duas: a atual e a anterior (a que sai ou corta na troca); elas trocam de papel, sem redesenho.
+/// </summary>
+internal sealed class PilulaNaTela : IDisposable
+{
+    public TexturaHud Pilula { get; } = new("pílula");
+
+    public TexturaHud Icone { get; } = new("ícone da pílula", linear: true);
+
+    public FundoVidro Fundo { get; } = new();
+
+    public double Escala { get; set; } = 1;
+
+    public bool IconeAParte { get; set; }
+
+    public (float X, float Y) CentroIcone { get; set; }
+
+    public void Dispose()
+    {
+        Pilula.Dispose();
+        Icone.Dispose();
+        Fundo.Dispose();
     }
 }
 
@@ -419,7 +512,8 @@ internal sealed record ConfigCola(Controles Controles, RecursosCola Recursos);
 /// (T-104) Textura SDL de uma imagem do SkiaSharp (BGRA pré-multiplicado = <c>ARGB8888</c> + blend pré-multiplicado),
 /// que só cresce, composta com uma opacidade (cor e alfa multiplicados, como pede o pré-multiplicado).
 /// </summary>
-internal sealed unsafe class TexturaHud(string nome) : IDisposable
+/// <param name="linear">(T-201) Filtro linear, para a textura composta reduzida (o ícone do pulso); senão, 1:1.</param>
+internal sealed unsafe class TexturaHud(string nome, bool linear = false) : IDisposable
 {
     private SDL_Texture* _textura;
     private int _largura, _altura;
@@ -451,7 +545,7 @@ internal sealed unsafe class TexturaHud(string nome) : IDisposable
                 return false;
             }
             SDL_SetTextureBlendMode(_textura, SDL_BlendMode.SDL_BLENDMODE_BLEND_PREMULTIPLIED);
-            SDL_SetTextureScaleMode(_textura, SDL_ScaleMode.SDL_SCALEMODE_NEAREST);
+            SDL_SetTextureScaleMode(_textura, linear ? SDL_ScaleMode.SDL_SCALEMODE_LINEAR : SDL_ScaleMode.SDL_SCALEMODE_NEAREST);
         }
         var area = new SDL_Rect { x = 0, y = 0, w = img.Largura, h = img.Altura };
         SDL_UpdateTexture(_textura, &area, img.Pixels, img.Passo);
@@ -471,6 +565,26 @@ internal sealed unsafe class TexturaHud(string nome) : IDisposable
         SDL_SetTextureAlphaModFloat(_textura, a);
         var origem = new SDL_FRect { x = 0, y = 0, w = Imagem.Largura, h = Imagem.Altura };
         var destino = new SDL_FRect { x = x, y = y, w = Imagem.Largura, h = Imagem.Altura };
+        SDL_RenderTexture(renderer, _textura, &origem, &destino);
+    }
+
+    /// <summary>
+    /// (T-201) Compõe a imagem centrada em (<paramref name="cx"/>, <paramref name="cy"/>), no <paramref name="fator"/> do
+    /// tamanho dela (≤ 1: a imagem já sai no tamanho maior, e reduzir com o filtro linear não borra).
+    /// </summary>
+    public void DesenharEscalado(SDL_Renderer* renderer, float cx, float cy, float fator, float opacidade)
+    {
+        if (!Pronta || opacidade <= 0)
+        {
+            return;
+        }
+        var a = Math.Min(1, opacidade);
+        SDL_SetTextureColorModFloat(_textura, a, a, a);
+        SDL_SetTextureAlphaModFloat(_textura, a);
+        var w = Imagem.Largura * fator;
+        var h = Imagem.Altura * fator;
+        var origem = new SDL_FRect { x = 0, y = 0, w = Imagem.Largura, h = Imagem.Altura };
+        var destino = new SDL_FRect { x = cx - (w / 2), y = cy - (h / 2), w = w, h = h };
         SDL_RenderTexture(renderer, _textura, &origem, &destino);
     }
 

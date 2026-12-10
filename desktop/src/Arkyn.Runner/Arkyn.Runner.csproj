@@ -15,6 +15,18 @@
          fonte público do Runner compila sem o Shell (o empacotar.ps1 confere que as duas cópias são iguais). -->
     <ApplicationIcon>Recursos\arkyn.ico</ApplicationIcon>
   </PropertyGroup>
+  <!--
+    T-193 (spike R-10): a bancada do pipeline de vídeo v2 (Spike/Video/, librashader e SDL_GPURenderState) só compila
+    no Debug e na configuração Bancada, como a bancada do Shell (T-148). O Runner de Release (o do instalador) não a tem
+    e recusa o argumento (Program.cs).
+  -->
+  <PropertyGroup>
+    <BancadaVideo Condition="'$(BancadaVideo)' == '' And ('$(Configuration)' == 'Debug' Or '$(Configuration)' == 'Bancada')">true</BancadaVideo>
+    <DefineConstants Condition="'$(BancadaVideo)' == 'true'">$(DefineConstants);BANCADA_VIDEO</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BancadaVideo)' != 'true'">
+    <Compile Remove="Spike\**" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Arkyn.Core\Arkyn.Core.csproj" />
   </ItemGroup>
@@ -35,4 +47,46 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Arkyn.Runner.Tests" />
   </ItemGroup>
+
+  <!--
+    T-199 (ADR-020, DU-39b): os filtros de imagem. Os presets (Filtros\, cópias do libretro/slang-shaders num commit
+    fixado; origem e licenças em Filtros\LEIA-ME.md) vão para a saída como filtros\, ao lado do exe.
+  -->
+  <ItemGroup>
+    <None Include="Filtros\**\*" Link="filtros\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!--
+    T-199: a librashader (MPL-2.0) fixada na 0.12.0, só da release oficial no GitHub (a 0.12.1 saiu sem binários). Baixa
+    uma vez para um cache fora do repositório, confere o SHA-256 do zip e o da DLL, e a cada build confere de novo a DLL
+    do cache antes de ela ir para a saída (e daí para o pacote). Subir de versão = trocar os três valores abaixo e repetir a
+    bancada de vídeo (ADR-020, item 8). O fonte público do Runner (ADR-022) baixa a DLL por este mesmo alvo.
+  -->
+  <PropertyGroup>
+    <LibrashaderVersao>0.12.0</LibrashaderVersao>
+    <LibrashaderShaZip>521fe0f364bfa705883f9e99fb1733a3a24f0f403bcc5591b6b78f6cff289183</LibrashaderShaZip>
+    <LibrashaderShaDll>1890f647c7fbe52d4cc591526db24367caca284996855c4565c6003c7e46f8cc</LibrashaderShaDll>
+    <LibrashaderZip>librashader-x86_64-windows-v$(LibrashaderVersao)-optimized.zip</LibrashaderZip>
+    <LibrashaderUrl>https://github.com/SnowflakePowered/librashader/releases/download/librashader-v$(LibrashaderVersao)/$(LibrashaderZip)</LibrashaderUrl>
+    <LibrashaderCache Condition="'$(LibrashaderCache)' == ''">$(LOCALAPPDATA)\Arkyn.Build\librashader-$(LibrashaderVersao)\</LibrashaderCache>
+    <LibrashaderDll>$(LibrashaderCache)librashader.dll</LibrashaderDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(LibrashaderDll)" Link="librashader.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <Target Name="ObterLibrashader" Condition="!Exists('$(LibrashaderDll)')">
+    <PropertyGroup>
+      <_LibraTmp>$(LibrashaderCache)tmp-$([System.Guid]::NewGuid().ToString('N'))\</_LibraTmp>
+    </PropertyGroup>
+    <Message Importance="high" Text="librashader $(LibrashaderVersao): baixando $(LibrashaderUrl)" />
+    <DownloadFile SourceUrl="$(LibrashaderUrl)" DestinationFolder="$(_LibraTmp)" DestinationFileName="$(LibrashaderZip)" Retries="2" />
+    <VerifyFileHash File="$(_LibraTmp)$(LibrashaderZip)" Hash="$(LibrashaderShaZip)" Algorithm="SHA256" />
+    <Unzip SourceFiles="$(_LibraTmp)$(LibrashaderZip)" DestinationFolder="$(_LibraTmp)zip\" Include="librashader.dll" />
+    <VerifyFileHash File="$(_LibraTmp)zip\librashader.dll" Hash="$(LibrashaderShaDll)" Algorithm="SHA256" />
+    <Copy SourceFiles="$(_LibraTmp)zip\librashader.dll" DestinationFolder="$(LibrashaderCache)" />
+    <RemoveDir Directories="$(_LibraTmp)" />
+  </Target>
+  <Target Name="ConferirLibrashader" DependsOnTargets="ObterLibrashader" BeforeTargets="BeforeBuild">
+    <VerifyFileHash File="$(LibrashaderDll)" Hash="$(LibrashaderShaDll)" Algorithm="SHA256" />
+  </Target>
 </Project>

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Arkyn.Core.Contrato.Ponte;
@@ -91,7 +92,25 @@ public sealed record NucleosInstalarP(IReadOnlyList<SistemaId> Sistemas);
 
 public sealed record SistemaP(SistemaId Sistema);
 
-public sealed record JogoAbrirP(long Id, bool Continuar);
+/// <summary>
+/// v12 (ADR-027): <c>EsperarMs</c> de 0 a 5.000 (omitido = 0): a troca para o jogo só acontece com o Runner carregado
+/// <b>e</b> esse tempo passado desde o pedido. Fora da faixa = <c>INVALIDO</c> com a frase da tela.
+/// </summary>
+public sealed record JogoAbrirP(
+    long Id,
+    bool Continuar,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EsperarMs = null) : IJsonOnDeserialized
+{
+    public const int EsperarMaximoMs = 5000;
+
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if (EsperarMs is < 0 or > EsperarMaximoMs)
+        {
+            throw new JsonForaDoContrato("O tempo de espera da abertura vai de 0 a 5 segundos.");
+        }
+    }
+}
 
 /// <summary>O Runner está pronto.</summary>
 public sealed record JogoAbrirR(long Sessao);

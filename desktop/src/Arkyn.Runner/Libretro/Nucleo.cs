@@ -22,7 +22,7 @@ internal readonly record struct DescricaoControle(string Nome, uint Id);
 /// (<c>UnmanagedCallersOnly</c>) e encaminham para <see cref="Atual"/>: um núcleo por processo (ADR-001).
 /// Toda chamada ao núcleo acontece na thread que o carregou (§6.4).
 /// </summary>
-internal sealed unsafe class Nucleo : IDisposable
+internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
 {
     private const int MaxArgsLog = 12;
 
@@ -114,6 +114,7 @@ internal sealed unsafe class Nucleo : IDisposable
     public int AlturaQuadro { get; private set; }
     public int BytesPorPixel => Formato == FormatoPixel.Xrgb8888 ? 4 : 2;
     public bool QuadroNovo { get; set; }
+    public float Aspecto => Av.Geometry.AspectRatio;
     public long QuadrosRepetidos { get; private set; }
 
     /// <summary>Amostras estéreo (L,R intercaladas) produzidas desde o último <see cref="DescartarAudio"/>.</summary>
@@ -607,29 +608,76 @@ internal sealed unsafe class Nucleo : IDisposable
         }
     }
 
+    // T-147 (A-12): vídeo, áudio e entrada protegidos como o CbAmbiente: exceção vira linha no log e resposta neutra
+    // (FalhasCallback), nunca FailFast do processo.
+
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void CbVideo(void* dados, uint largura, uint altura, nuint pitch) => Atual?.ReceberQuadro(dados, largura, altura, pitch);
+    private static void CbVideo(void* dados, uint largura, uint altura, nuint pitch)
+    {
+        try
+        {
+            Atual?.ReceberQuadro(dados, largura, altura, pitch);
+        }
+        catch (Exception ex)
+        {
+            FalhasCallback.Registrar(CallbackNucleo.Video, ex); // neutro: fica o quadro anterior
+        }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void CbAudioAmostra(short esquerda, short direita)
     {
-        short* par = stackalloc short[2] { esquerda, direita };
-        Atual?.ReceberAudio(par, 1);
+        try
+        {
+            short* par = stackalloc short[2] { esquerda, direita };
+            Atual?.ReceberAudio(par, 1);
+        }
+        catch (Exception ex)
+        {
+            FalhasCallback.Registrar(CallbackNucleo.AudioAmostra, ex);
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static nuint CbAudioLote(short* dados, nuint amostras)
     {
-        Atual?.ReceberAudio(dados, (int)amostras);
+        try
+        {
+            Atual?.ReceberAudio(dados, (int)amostras);
+        }
+        catch (Exception ex)
+        {
+            FalhasCallback.Registrar(CallbackNucleo.AudioLote, ex); // neutro: o lote some, mas conta como consumido
+        }
         return amostras;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void CbEntradaPoll() => Atual?.Entrada?.Atualizar();
+    private static void CbEntradaPoll()
+    {
+        try
+        {
+            Atual?.Entrada?.Atualizar();
+        }
+        catch (Exception ex)
+        {
+            FalhasCallback.Registrar(CallbackNucleo.EntradaPoll, ex);
+        }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static short CbEntradaEstado(uint porta, uint dispositivo, uint indice, uint id) =>
-        Atual?.EstadoEntrada(porta, dispositivo, indice, id) ?? 0;
+    private static short CbEntradaEstado(uint porta, uint dispositivo, uint indice, uint id)
+    {
+        try
+        {
+            return Atual?.EstadoEntrada(porta, dispositivo, indice, id) ?? 0;
+        }
+        catch (Exception ex)
+        {
+            FalhasCallback.Registrar(CallbackNucleo.EntradaEstado, ex);
+            return 0; // neutro: nada apertado
+        }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte CbRumble(uint porta, int efeito, ushort forca) => 1;

@@ -36,7 +36,8 @@ public static class ContratoPonte
         ["contas.desconectar"] = new(typeof(ServicoP), typeof(ContaR)),
         ["nucleos.instalar"] = new(typeof(NucleosInstalarP), typeof(IniciadaR)),
         ["nucleos.reinstalar"] = new(typeof(SistemaP), typeof(IniciadaR)),
-        ["jogo.abrir"] = new(typeof(JogoAbrirP), typeof(JogoAbrirR)),
+        ["jogo.abrir"] = new(typeof(JogoAbrirP), typeof(JogoAbrirR)), // v12: esperarMs?
+        ["jogo.cancelar"] = new(typeof(IdP), V), // v12 (ADR-027)
         ["painel.salvar"] = new(typeof(PainelSalvarP), typeof(SlotsR)),
         ["painel.carregar"] = new(typeof(PainelCarregarP), V),
         ["painel.apagar"] = new(typeof(PainelApagarP), typeof(SlotsR)),
@@ -45,6 +46,7 @@ public static class ContratoPonte
         ["painel.reiniciar"] = new(V, V),
         ["painel.sair"] = new(V, V),
         ["painel.disco"] = new(typeof(PainelDiscoP), V), // v9 (O2-E6b)
+        ["painel.imagem"] = new(typeof(PainelImagemP), typeof(PainelImagemR)), // v12 (ADR-020, DU-39c)
         ["bios.importar"] = new(typeof(BiosImportarP), typeof(BiosImportarR)), // v9 (U-04, T-143)
         ["backup.estado"] = new(V, typeof(BackupEstadoR)), // v9 (§4.6, ADR-021)
         ["backup.fazer"] = new(V, typeof(IniciadaR)),

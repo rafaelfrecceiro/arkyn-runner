@@ -64,6 +64,21 @@ internal sealed class SalvosSessao : IDisposable
         }
     }
 
+    /// <summary>
+    /// (v12, T-194) A abertura saiu antes do <c>mostrar</c>: nada volta à pasta do jogo (o jogo nem começou); só a sessão
+    /// do <c>tmp</c> é apagada.
+    /// </summary>
+    public void Abandonar()
+    {
+        if (_devolvido)
+        {
+            return;
+        }
+        _devolvido = true;
+        Log.Info("Salvos do núcleo: a abertura não chegou ao mostrar; nada devolvido à pasta do jogo.");
+        ApagarSessao();
+    }
+
     /// <summary>Depois do <c>retro_unload_game</c>: devolve o que o núcleo gravou ao nome estável e apaga a sessão.</summary>
     public void Dispose()
     {
@@ -87,18 +102,23 @@ internal sealed class SalvosSessao : IDisposable
         }
         if (!falhou)
         {
-            try
+            ApagarSessao();
+        }
+    }
+
+    private void ApagarSessao()
+    {
+        try
+        {
+            Directory.Delete(Pasta, recursive: true);
+            if (Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Pasta)) is { } sessao && !Directory.EnumerateFileSystemEntries(sessao).Any())
             {
-                Directory.Delete(Pasta, recursive: true);
-                if (Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Pasta)) is { } sessao && !Directory.EnumerateFileSystemEntries(sessao).Any())
-                {
-                    Directory.Delete(sessao); // tmp\sessao-<n>\, se ficou vazia
-                }
+                Directory.Delete(sessao); // tmp\sessao-<n>\, se ficou vazia
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                Log.Aviso($"Salvos do núcleo: a pasta da sessão ficou ({ex.Message}).");
-            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Aviso($"Salvos do núcleo: a pasta da sessão ficou ({ex.Message}).");
         }
     }
 

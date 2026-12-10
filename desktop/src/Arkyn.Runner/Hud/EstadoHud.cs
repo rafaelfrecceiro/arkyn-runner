@@ -34,8 +34,10 @@ internal enum Indicador
 /// texto. A lista vem do mapa de atalhos (a mesma instância enquanto a origem não muda), então a igualdade é por referência.
 /// </param>
 /// <param name="MarcaPx">Voltando (T-134): onde fica a marca branca do momento de antes do carregar, em px da barra; -1 = sem marca.</param>
+/// <param name="Miniatura">Aviso (T-201): o PNG do slot salvo ou carregado (o quadro cru), no lugar do ícone; nulo = o ícone.</param>
 internal readonly record struct EstadoHud(Indicador Indicador, int Segundos, int BarraPx, int AlturaSaida,
-    string? Texto = null, IconeAviso Icone = default, IReadOnlyList<Arkyn.Core.Contrato.Ponte.Entrada>? Combo = null, int MarcaPx = -1)
+    string? Texto = null, IconeAviso Icone = default, IReadOnlyList<Arkyn.Core.Contrato.Ponte.Entrada>? Combo = null, int MarcaPx = -1,
+    string? Miniatura = null)
 {
     /// <summary>A pílula foi desenhada para uma tela de 1080 px de altura (o protótipo).</summary>
     public const double AlturaProjeto = 1080;
@@ -64,7 +66,7 @@ internal readonly record struct EstadoHud(Indicador Indicador, int Segundos, int
         }
         if (aviso is { Desfazer: false } a)
         {
-            return new EstadoHud(Indicador.Aviso, 0, 0, alturaSaida, a.Texto, a.Icone);
+            return new EstadoHud(Indicador.Aviso, 0, 0, alturaSaida, a.Texto, a.Icone, Miniatura: a.Miniatura);
         }
         if (voltando && podeSoltar)
         {
@@ -84,7 +86,7 @@ internal readonly record struct EstadoHud(Indicador Indicador, int Segundos, int
         if (aviso is { } d)
         {
             // (T-134) O "Slot N carregado · Segure … para desfazer" cede ao rebobinar (é ele que desfaz).
-            return new EstadoHud(Indicador.Aviso, 0, 0, alturaSaida, d.Texto, d.Icone, combo);
+            return new EstadoHud(Indicador.Aviso, 0, 0, alturaSaida, d.Texto, d.Icone, combo, Miniatura: d.Miniatura);
         }
         return Nenhum;
     }
@@ -120,4 +122,10 @@ internal static class MedidasPilula
     public const float SombraY = 30;
     public const float SombraSigma = 40;
     public const float SombraEncolhe = 20;
+
+    /// <summary>(T-201, cola-hud v1.2 §7) A miniatura do slot no lugar do ícone: 60 × 44, raio 12, 20 de respiro à esquerda.</summary>
+    public const float MiniaturaLargura = 60;
+    public const float MiniaturaAltura = 44;
+    public const float MiniaturaRaio = 12;
+    public const float MiniaturaRespiro = 20;
 }

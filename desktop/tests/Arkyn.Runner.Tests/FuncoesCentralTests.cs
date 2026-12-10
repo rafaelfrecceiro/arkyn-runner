@@ -60,7 +60,8 @@ public sealed class FuncoesCentralTests : IDisposable
 
         Assert.Null(await rapidos.Salvar());
 
-        Assert.Equal(new Aviso("Salvo no slot 1", IconeAviso.Salvo), avisos.Atual);
+        Assert.Equal(new Aviso("Salvo no slot 1", IconeAviso.Salvo, Miniatura: Path.Combine(_pasta, "slot-01.png")), avisos.Atual); // T-201
+        Assert.True(File.Exists(avisos.Atual!.Value.Miniatura));
         Assert.Equal(4320, slots.Repositorio.Ler(NumeroSlot.De(1))!.TempoS);
         Assert.Contains("\"tempoS\"", File.ReadAllText(Path.Combine(_pasta, "slot-01.json")), StringComparison.Ordinal);
         Assert.Null(slots.Carregar(NumeroSlot.De(1)));
@@ -88,7 +89,7 @@ public sealed class FuncoesCentralTests : IDisposable
 
         Assert.True(new SavesRapidos(slots, avisos).Carregar());
 
-        Assert.Equal(new Aviso("Slot 1 carregado", IconeAviso.Carregado), avisos.Atual);
+        Assert.Equal(new Aviso("Slot 1 carregado", IconeAviso.Carregado, Miniatura: Path.Combine(_pasta, "slot-01.png")), avisos.Atual); // T-201
         _agora = 1.49;
         Assert.NotNull(avisos.Atual);
         _agora = 1.5;

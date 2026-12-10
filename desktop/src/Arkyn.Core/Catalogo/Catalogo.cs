@@ -42,6 +42,8 @@ public enum GrupoSistema { Retro, Moderno }
 /// <param name="Dats">Nomes dos DATs do libretro-database que alimentam o índice de identificação (T-016).</param>
 /// <param name="Entrada">(v20, contrato v10, T-159) O controle que o sistema emula (§6.3): sem analógico, o Runner faz do
 /// analógico esquerdo um direcional.</param>
+/// <param name="Imagem">(v24, contrato v12) O padrão dos ajustes de imagem e o filtro sugerido (§7.1 "v12"), obrigatório
+/// em todo sistema; vai como está no <c>Sistema.imagem</c> da ponte.</param>
 public sealed record SistemaCatalogo(
     SistemaId Id,
     string Nome,
@@ -56,6 +58,7 @@ public sealed record SistemaCatalogo(
     string ThumbnailsNome,
     IReadOnlyList<string> Dats,
     EntradaCatalogo Entrada,
+    ImagemSistema Imagem,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RewindCatalogo? Rewind = null)
 {
     public bool ExigeBios => Bios.Any(b => b.Obrigatoria);

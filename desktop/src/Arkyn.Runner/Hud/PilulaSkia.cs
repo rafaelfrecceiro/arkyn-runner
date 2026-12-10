@@ -65,6 +65,8 @@ internal sealed class PilulaSkia : IDisposable
 
     private readonly SKTypeface _sora;
     private SKBitmap? _bitmap;
+    private SKBitmap? _bitmapIcone; // (T-201) o ícone à parte, para o pulso das falhas
+    private (string Arquivo, DateTime Gravado, SKImage? Imagem) _miniatura; // (T-201) a última miniatura lida
     private ColaSkia? _glifos; // (T-134) os glifos da cola, para o combo do rebobinar
 
     public PilulaSkia()
@@ -77,10 +79,21 @@ internal sealed class PilulaSkia : IDisposable
     public float Peso => _sora.VariationDesignPosition is { Length: > 0 } p ? p[0].Value : 0;
 
     /// <summary>
-    /// Desenha a pílula do estado. <see cref="ImagemPilula.Pixels"/> aponta para o buffer interno (vale até a próxima
-    /// chamada). Estado <see cref="Indicador.Nenhum"/> = imagem vazia.
+    /// (T-201) Onde fica o centro do ícone na última imagem desenhada (px da imagem, com a margem da sombra): o pulso
+    /// compõe o ícone à parte (<see cref="DesenharIcone"/>) em volta desse ponto.
     /// </summary>
-    public ImagemPilula Desenhar(EstadoHud e)
+    public (float X, float Y) CentroIcone { get; private set; }
+
+    /// <summary>(T-201) A última imagem saiu com a miniatura do slot no lugar do ícone.</summary>
+    public bool ComMiniatura { get; private set; }
+
+    /// <summary>
+    /// Desenha a pílula do estado. <see cref="ImagemPilula.Pixels"/> aponta para o buffer interno (vale até a próxima
+    /// chamada). Estado <see cref="Indicador.Nenhum"/> = imagem vazia. (T-201) <paramref name="semIcone"/> deixa o lugar
+    /// do ícone vazio (o pulso o desenha por cima); com <see cref="EstadoHud.Miniatura"/> legível, a miniatura do slot
+    /// (60 × 44, raio 12, com 20 de respiro à esquerda) fica no lugar do ícone.
+    /// </summary>
+    public ImagemPilula Desenhar(EstadoHud e, bool semIcone = false)
     {
         if (e.Indicador == Indicador.Nenhum || e.AlturaSaida <= 0)
         {
@@ -115,10 +128,17 @@ internal sealed class PilulaSkia : IDisposable
         }
         else
         {
-            // (v7) Aviso: ícone e texto, sem barra nem número ("Salvo no slot 3").
+            // (v7) Aviso: ícone e texto, sem barra nem número ("Salvo no slot 3"). (T-201) Com a miniatura, ela no
+            // lugar do ícone.
             texto = e.Texto ?? "";
             larguraTexto = fonte.MeasureText(texto);
             conteudo = icone + vao + larguraTexto;
+        }
+        var miniatura = e.Indicador == Indicador.Aviso && e.Miniatura is { } arq ? Miniatura(arq) : null;
+        ComMiniatura = miniatura is not null;
+        if (miniatura is not null)
+        {
+            conteudo += (MedidasPilula.MiniaturaLargura - MedidasPilula.Icone) * k;
         }
 
         // (T-134) A segunda parte depois do divisor: "Segure [combo] para desfazer" ou "pode soltar".
@@ -141,7 +161,8 @@ internal sealed class PilulaSkia : IDisposable
         {
             conteudo += vao + (2 * MedidasPilula.DivisorMargem * k) + espessura + vao + larguraDica;
         }
-        var w = (int)Math.Round((2 * MedidasPilula.PaddingX * k) + conteudo);
+        var esquerda = (miniatura is null ? MedidasPilula.PaddingX : MedidasPilula.MiniaturaRespiro) * k;
+        var w = (int)Math.Round(esquerda + (MedidasPilula.PaddingX * k) + conteudo);
         var h = (int)Math.Round(MedidasPilula.Altura * k);
 
         // Margens para a sombra (3 sigma além do retângulo encolhido e deslocado).
@@ -158,8 +179,9 @@ internal sealed class PilulaSkia : IDisposable
         DesenharSombra(canvas, pilula, k);
         DesenharVidro(canvas, pilula, k);
 
-        var x = MedidasPilula.PaddingX * k;
+        var x = esquerda;
         var cy = h / 2f;
+        CentroIcone = (mx + x + (icone / 2), mt + cy);
         using var tinta = new SKPaint { Color = CorTexto, IsAntialias = true };
         var desenho = e.Indicador switch
         {
@@ -167,7 +189,16 @@ internal sealed class PilulaSkia : IDisposable
             Indicador.PodeSoltar => IconeOk,
             _ => IconesAviso[e.Icone],
         };
-        if (e.Indicador == Indicador.PodeSoltar)
+        if (miniatura is not null)
+        {
+            DesenharMiniatura(canvas, miniatura, x, cy, k);
+            icone = MedidasPilula.MiniaturaLargura * k;
+        }
+        else if (semIcone)
+        {
+            // (T-201) o pulso compõe o ícone à parte
+        }
+        else if (e.Indicador == Indicador.PodeSoltar)
         {
             using var tintaOk = new SKPaint
             {
@@ -229,6 +260,96 @@ internal sealed class PilulaSkia : IDisposable
         }
         canvas.Flush();
         return new ImagemPilula(bitmap.GetPixels(), bitmap.Width, bitmap.Height, bitmap.RowBytes, mx, mt, w, h);
+    }
+
+    /// <summary>
+    /// (T-201) Só o ícone do aviso, no tamanho do pico do pulso (30 × 1,18 × k) e com folga para a borda lisa: o HUD o
+    /// compõe por cima da pílula, centrado em <see cref="CentroIcone"/>, reduzido pela escala do momento (nunca ampliado).
+    /// Vale até a próxima chamada.
+    /// </summary>
+    public ImagemPilula DesenharIcone(EstadoHud e)
+    {
+        if (e.Indicador != Indicador.Aviso || e.AlturaSaida <= 0)
+        {
+            return ImagemPilula.Vazia;
+        }
+        var tamanho = (float)(MedidasPilula.Icone * MovimentoPilula.PicoPulso * e.Escala);
+        var lado = (int)Math.Ceiling(tamanho) + 4;
+        if (_bitmapIcone is null || _bitmapIcone.Width != lado)
+        {
+            _bitmapIcone?.Dispose();
+            _bitmapIcone = new SKBitmap(new SKImageInfo(lado, lado, SKColorType.Bgra8888, SKAlphaType.Premul));
+        }
+        using var canvas = new SKCanvas(_bitmapIcone);
+        canvas.Clear(SKColors.Transparent);
+        using var tinta = new SKPaint { Color = CorIcone(e.Icone) ?? CorTexto, IsAntialias = true };
+        DesenharIcone(canvas, IconesAviso[e.Icone], (lado - tamanho) / 2, lado / 2f, tamanho, tinta);
+        canvas.Flush();
+        return new ImagemPilula(_bitmapIcone.GetPixels(), lado, lado, _bitmapIcone.RowBytes, 0, 0, lado, lado);
+    }
+
+    /// <summary>
+    /// (T-201) A miniatura do slot (o PNG do quadro cru), lida uma vez por arquivo gravado; nula se o arquivo não existe ou
+    /// não abre (a pílula fica com o ícone).
+    /// </summary>
+    private SKImage? Miniatura(string arquivo)
+    {
+        try
+        {
+            var gravado = File.GetLastWriteTimeUtc(arquivo);
+            if (_miniatura.Arquivo == arquivo && _miniatura.Gravado == gravado)
+            {
+                return _miniatura.Imagem;
+            }
+            _miniatura.Imagem?.Dispose();
+            _miniatura = (arquivo, gravado, File.Exists(arquivo) ? SKImage.FromEncodedData(arquivo) : null);
+            return _miniatura.Imagem;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// (T-201) 60 × 44 com raio 12, recortada em <c>cover</c> centrado e reduzida com filtro linear (com mipmaps: de 256 px
+    /// para 60, o vizinho mais próximo serrilha), e o filete de 1 px <c>#FFFFFF24</c> por dentro.
+    /// </summary>
+    private static void DesenharMiniatura(SKCanvas canvas, SKImage imagem, float x, float cy, float k)
+    {
+        var w = MedidasPilula.MiniaturaLargura * k;
+        var h = MedidasPilula.MiniaturaAltura * k;
+        var destino = new SKRect(x, MathF.Round(cy - (h / 2)), x + w, MathF.Round(cy - (h / 2)) + h);
+        var forma = new SKRoundRect(destino, MedidasPilula.MiniaturaRaio * k);
+        var origem = Cover(imagem.Width, imagem.Height, w / h);
+        canvas.Save();
+        canvas.ClipRoundRect(forma, antialias: true);
+        using (var pintura = new SKPaint { IsAntialias = true })
+        {
+            canvas.DrawImage(imagem, origem, destino, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), pintura);
+        }
+        canvas.Restore();
+        var espessura = Math.Max(1f, MathF.Round(k));
+        var r = destino;
+        r.Inflate(-espessura / 2, -espessura / 2);
+        using var borda = new SKPaint { Color = CorVidroBorda, IsAntialias = true, IsStroke = true, StrokeWidth = espessura };
+        canvas.DrawRoundRect(new SKRoundRect(r, Math.Max(0, (MedidasPilula.MiniaturaRaio * k) - (espessura / 2))), borda);
+    }
+
+    /// <summary>(T-201) O recorte <c>cover</c> centrado: a maior caixa da imagem na proporção pedida.</summary>
+    internal static SKRect Cover(int largura, int altura, float proporcao)
+    {
+        if (largura <= 0 || altura <= 0)
+        {
+            return SKRect.Empty;
+        }
+        if ((float)largura / altura > proporcao)
+        {
+            var w = altura * proporcao;
+            return new SKRect((largura - w) / 2, 0, ((largura - w) / 2) + w, altura);
+        }
+        var h = largura / proporcao;
+        return new SKRect(0, (altura - h) / 2, largura, ((altura - h) / 2) + h);
     }
 
     /// <summary>(T-102) Cor do ícone do aviso: falha em <c>erro</c>, alerta em <c>alerta</c>; nulo = branco como o texto.</summary>
@@ -411,6 +532,8 @@ internal sealed class PilulaSkia : IDisposable
     public void Dispose()
     {
         _bitmap?.Dispose();
+        _bitmapIcone?.Dispose();
+        _miniatura.Imagem?.Dispose();
         _glifos?.Dispose();
         _sora.Dispose();
     }

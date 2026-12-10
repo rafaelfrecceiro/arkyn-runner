@@ -69,7 +69,7 @@ internal sealed class SavesRapidos
             var erro = t.Result;
             if (erro is null)
             {
-                _avisos.Mostrar($"Salvo no slot {n}", IconeAviso.Salvo);
+                _avisos.Mostrar($"Salvo no slot {n}", IconeAviso.Salvo, miniatura: Miniatura(NumeroSlot.De(n))); // T-201
             }
             else
             {
@@ -91,7 +91,7 @@ internal sealed class SavesRapidos
         var erro = _slots.Carregar(NumeroSlot.De(n));
         if (erro is null)
         {
-            _avisos.Mostrar($"Slot {n} carregado", IconeAviso.Carregado, _comRewind);
+            _avisos.Mostrar($"Slot {n} carregado", IconeAviso.Carregado, _comRewind, Miniatura(NumeroSlot.De(n))); // T-201
             return true;
         }
         _avisos.Mostrar(erro.Codigo == CodigoErro.SaveIncompativel ? $"Slot {n} é de outra versão do emulador" : $"Slot {n} está vazio", IconeAviso.Alerta);
@@ -105,8 +105,11 @@ internal sealed class SavesRapidos
     public void Carregou(NumeroSlot n)
     {
         Usou(n);
-        _avisos.Mostrar(n.EhAuto ? "Auto-save carregado" : $"Slot {n.Valor} carregado", IconeAviso.Carregado, _comRewind);
+        _avisos.Mostrar(n.EhAuto ? "Auto-save carregado" : $"Slot {n.Valor} carregado", IconeAviso.Carregado, _comRewind, n.EhAuto ? null : Miniatura(n)); // T-201: o auto fica com o ícone
     }
+
+    /// <summary>(T-201) O PNG do slot (o quadro cru, o mesmo da miniatura do painel), para a pílula; nulo sem slots.</summary>
+    private string? Miniatura(NumeroSlot n) => _slots?.Repositorio.Arquivo(n, ".png");
 
     /// <summary>
     /// Slot anterior (circular): só muda o número e mostra a pílula ("Slot 4 · vazio", "Slot 4 · 1 h 12 min" ou, sem

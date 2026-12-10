@@ -2,6 +2,7 @@
 using System.Globalization;
 using Arkyn.Core.Contrato;
 using Arkyn.Core.Contrato.Pipe;
+using Arkyn.Core.Contrato.Ponte;
 using Arkyn.Runner.Diagnostico;
 using Arkyn.Runner.Diagnostico.Entrada;
 using Arkyn.Runner.Diagnostico.Hid;
@@ -17,8 +18,12 @@ namespace Arkyn.Runner;
 ///              [--rewind-aos S --segurar-rewind D [--repetir-rewind P]]   (M1 segurado sozinho, medição da T-030)
 ///              [--atalhos-roteiro]   (View + Menu e View + RT de mentira, aceite da T-032)
 ///              [--vitrine-avisos]   (todas as pílulas de aviso, uma por segundo; com ARKYN_FOTO_HUD, a foto de cada, T-102)
+///              [--vitrine-movimento]   (T-201: a entrada, a saída, a troca, o pulso e a miniatura das pílulas, com a foto
+///                                    de cada momento no ARKYN_FOTO_HUD) [--animacoes-reduzidas] (as pílulas só esmaecem)
 ///              [--vitrine-cola]   (a cola de atalhos com o controle e com o teclado; com ARKYN_FOTO_HUD, hud-cola-*.png, T-104)
+///              [--falhar-entrada]   (a entrada do núcleo lança exceção: o callback loga e o jogo segue, T-147)
 /// Arkyn.Runner --teste-pipe --pedido tmp\pedido-N.json --pipe arkyn-N [--congelar S] [--painel-aos S] [--sair-aos S]   (sem núcleo nem janela, T-021)
+/// Arkyn.Runner --conferir-filtros [--log arquivo]   (a librashader e os presets de filtros\, com uma cadeia D3D11 por filtro; T-199)
 /// </code>
 /// Sem <c>--log</c>, o log vai para <c>%LOCALAPPDATA%\Arkyn\logs\runner-AAAAMMDD.log</c> (7 dias).
 /// Códigos de saída em <see cref="CodigoSaidaRunner"/>; <c>2</c> = argumentos ou pedido inválidos; <c>1</c> = falha
@@ -55,6 +60,28 @@ internal static class Program
         Log.Info($"Arkyn.Runner {typeof(Program).Assembly.GetName().Version} (pid {Environment.ProcessId}) · {string.Join(' ', args)}");
         try
         {
+            if (a.Tem("conferir-filtros"))
+            {
+                return Video.ConferenciaFiltros.Rodar(); // T-199: a DLL e os presets do pacote (teste de fumaça)
+            }
+            if (a.Tem("amostras-filtros"))
+            {
+#if BANCADA_VIDEO
+                return Spike.Video.AmostrasFiltros.Rodar(a); // T-199: amostras dos filtros para a T-208 (só Debug e Bancada)
+#else
+                Log.Erro("--amostras-filtros não existe neste Runner (só no Debug e no pacote da bancada).");
+                return CodigoUso;
+#endif
+            }
+            if (a.Tem("bancada-video"))
+            {
+#if BANCADA_VIDEO
+                return Spike.Video.BancadaVideo.Rodar(a); // T-193: bancada do pipeline de vídeo v2 (só Debug e Bancada)
+#else
+                Log.Erro("--bancada-video não existe neste Runner (só no Debug e no pacote da bancada).");
+                return CodigoUso;
+#endif
+            }
             if (a.Tem("diagnostico") && a.Tem("hid"))
             {
                 Log.Info($"Arkyn.Runner --diagnostico --hid · log em {Log.Caminho}");
@@ -128,6 +155,9 @@ internal static class Program
                 RoteiroAtalhos = a.Tem("atalhos-roteiro"),
                 VitrineAvisos = a.Tem("vitrine-avisos"),
                 VitrineCola = a.Tem("vitrine-cola"),
+                VitrineMovimento = a.Tem("vitrine-movimento"),
+                AnimacoesReduzidas = a.Tem("animacoes-reduzidas"),
+                FalharEntrada = a.Tem("falhar-entrada"),
                 Rewind = !a.Tem("sem-rewind"),
                 IntervaloRewind = Math.Max(1, a.Inteiro("intervalo") ?? 1),
                 CapturasPorChave = Math.Max(1, a.Inteiro("chave") ?? 60),
@@ -157,6 +187,9 @@ internal static class Program
 
     /// <summary>Argumentos ou pedido inválidos (fora da tabela do §7.2: o Shell trata como <c>EMULADOR_FALHOU</c>).</summary>
     internal const int CodigoUso = 2;
+
+    internal static bool ReduzirAnimacoes(PedidoJogo pedido, Argumentos argumentos) =>
+        pedido.Animacoes == Animacoes.Reduzidas || argumentos.Tem("animacoes-reduzidas");
 
     /// <summary>
     /// (v21) O número da sessão no nome do pedido (<c>pedido-&lt;sessao&gt;.json</c>); num pedido de outro nome, o do processo.
@@ -216,6 +249,8 @@ internal static class Program
             RoteiroAtalhos = a.Tem("atalhos-roteiro"),
             VitrineAvisos = a.Tem("vitrine-avisos"),
             VitrineCola = a.Tem("vitrine-cola"),
+            VitrineMovimento = a.Tem("vitrine-movimento"),
+            FalharEntrada = a.Tem("falhar-entrada"),
             Pipe = a.Texto("pipe"),
             PastaTmp = p.Pastas.Tmp,
             OpcoesNucleo = p.Nucleo.Opcoes,
@@ -229,6 +264,9 @@ internal static class Program
             Controles = p.Controles,
             PastaCapturas = p.Pastas.Capturas, // v7: a captura de tela (pasta criada na 1ª)
             NomeJogo = p.Jogo.Nome,
+            FusaoAberturaMs = p.Abertura?.FusaoMs, // v12 (T-194)
+            AnimacoesReduzidas = ReduzirAnimacoes(p, a),
+            Imagem = p.Imagem, // v12 (T-197)
         });
     }
 }
