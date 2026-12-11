@@ -6,8 +6,7 @@ using static SDL.SDL3;
 namespace Arkyn.Runner.Entrada;
 
 /// <summary>
-/// Gamepad da SDL3 → RetroPad (porta 0 = primeiro controle conectado). Teclado nunca chega ao núcleo (RN-03), e o
-/// Guide fica de fora (é do sistema, ADR-006 v9).
+/// Gamepad da SDL3 para RetroPad (porta 0 = primeiro controle conectado). O Guide é reservado ao sistema.
 /// </summary>
 internal sealed unsafe class EntradaSdl : IEntradaRetroPad, IDisposable
 {

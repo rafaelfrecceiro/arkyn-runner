@@ -46,7 +46,8 @@ public sealed record AberturaPedido(int FusaoMs)
 /// </summary>
 public sealed record EntradaPedido(
     bool AnalogicoNoDirecional,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Dispositivo = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Dispositivo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapaBotoesJogo? BotoesJogo = null)
 {
     /// <summary>O que o Shell manda para um sistema do catálogo.</summary>
     public static EntradaPedido Do(Arkyn.Core.Catalogo.EntradaCatalogo entrada) => new(!entrada.Analogico, entrada.Dispositivo);
@@ -139,6 +140,7 @@ public static partial class LeitorPedido
         Exigir(p.Rewind.OrcamentoMb > 0, "rewind.orcamentoMb precisa ser positivo");
         Exigir(p.Recursos.Velocidades.Count > 0 && p.Recursos.Velocidades.All(v => v is >= 1 and <= 32),
             "recursos.velocidades precisa ter valores de 1 a 32");
+        Exigir(p.Entrada.BotoesJogo?.Validar() is null, "entrada.botoesJogo fora do formato");
         Exigir(p.Entrada.Dispositivo is null || p.Entrada.Dispositivo.Trim().Length > 0, "entrada.dispositivo não pode ser vazio"); // v10
         Exigir(p.Recursos.Slots is >= 0 and <= NumeroSlot.Maximo, $"recursos.slots fora de 0..{NumeroSlot.Maximo} (RN-13)");
         Exigir(p.Abertura is null or { FusaoMs: >= 0 and <= AberturaPedido.FusaoMaximaMs }, $"abertura.fusaoMs fora de 0..{AberturaPedido.FusaoMaximaMs}"); // v12

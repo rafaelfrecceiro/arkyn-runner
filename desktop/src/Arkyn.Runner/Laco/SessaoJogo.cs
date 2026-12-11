@@ -36,6 +36,7 @@ internal sealed partial class SessaoJogo : IDisposable
     private readonly VideoSdl _video;
     private readonly EnergiaNoJogo _energia;
     private readonly EntradaSdl _entradaSdl;
+    private readonly EntradaTecladoJogo? _tecladoJogo;
     private readonly EntradaComLatch _entrada;
     private readonly MaquinaAtalhos _atalhos;
     private readonly SavesRapidos _rapidos;
@@ -69,6 +70,10 @@ internal sealed partial class SessaoJogo : IDisposable
             Hud = Guardar(new HudJogo(_video)); // pílulas do alto (T-033), cola (T-104) e o chip do acelerar (T-162)
             _energia = Guardar(EnergiaNoJogo.Ligar(Nucleo, Slots, Sram, gravador, () => PodeGravar)); // tela apagando ou suspensão: auto-save e pausa (T-034)
             _entradaSdl = Guardar(new EntradaSdl());
+            if (o.BotoesJogo is { } botoes)
+            {
+                _tecladoJogo = new EntradaTecladoJogo(botoes, LacoJogo.Scancode);
+            }
             _entrada = MontarEntrada();
             _atalhos = LacoJogo.CriarAtalhos(o.Controles); // T-032/T-096: combos retidos, botões reservados, teclas e paddles (§6.4)
             _entrada.Atalhos = _atalhos;
@@ -206,7 +211,12 @@ internal sealed partial class SessaoJogo : IDisposable
     {
         var fontes = new List<IEntradaRetroPad> { _entradaSdl };
         _modos.FontesDeEntrada(fontes);
-        var entrada = new EntradaComLatch(fontes, _o.Latch) { AnalogicoNoDirecional = _o.AnalogicoNoDirecional };
+        var entrada = new EntradaComLatch(fontes, _o.Latch)
+        {
+            AnalogicoNoDirecional = _o.AnalogicoNoDirecional,
+            TecladoJogo = _tecladoJogo,
+            ControleJogo = _o.BotoesJogo is { Controle.Count: > 0 } botoes ? new MapaControleJogo(botoes) : null,
+        };
         Nucleo.Entrada = _modos.EntradaDoNucleo(entrada);
         if (_o.AnalogicoNoDirecional)
         {

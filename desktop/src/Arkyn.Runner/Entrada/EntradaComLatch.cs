@@ -4,7 +4,7 @@ using System.Diagnostics;
 namespace Arkyn.Runner.Entrada;
 
 /// <summary>
-/// Junta as fontes do RetroPad (gamepad e, no spike, o teclado) e aplica o <see cref="Latch"/> e os atalhos
+/// Junta as fontes do RetroPad e aplica o <see cref="Latch"/> e os atalhos
 /// (<see cref="MaquinaAtalhos"/>) antes do núcleo. O laço chama <see cref="Atualizar"/> a cada volta também, porque no
 /// rewind e no painel o núcleo não chama o <c>input_poll</c>.
 /// <see cref="Armar"/> é chamado na volta do painel (comando <c>retomar</c>), lendo o estado físico do momento.
@@ -37,6 +37,10 @@ internal sealed class EntradaComLatch(IReadOnlyList<IEntradaRetroPad> fontes, bo
     /// </summary>
     public MaquinaAtalhos? Atalhos { get; set; }
 
+    public EntradaTecladoJogo? TecladoJogo { get; init; }
+
+    public MapaControleJogo? ControleJogo { get; init; }
+
     /// <summary>Prende os botões apertados agora; devolve o que ficou preso.</summary>
     public ushort Armar()
     {
@@ -59,6 +63,9 @@ internal sealed class EntradaComLatch(IReadOnlyList<IEntradaRetroPad> fontes, bo
         {
             mascara = Atalhos.Filtrar(mascara, Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
         }
+        // O mapa fica depois dos atalhos para o painel continuar lendo os botões físicos.
+        mascara = ControleJogo?.Aplicar(mascara) ?? mascara;
+        mascara |= TecladoJogo?.Botoes ?? 0;
         // O analógico entra depois dos atalhos (OU com o D-pad): View + analógico ← não é o slot anterior (§6.4).
         var direcao = LerDirecao();
         if (_analogicoPreso && direcao == DirecaoAnalogico.Nenhuma)

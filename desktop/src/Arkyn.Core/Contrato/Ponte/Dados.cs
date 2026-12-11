@@ -270,7 +270,8 @@ public sealed record ConfigSync(string? Pasta, string Aparelho)
 public sealed record Config(
     int VolumeSons, int VolumeMusica, int VolumeJogos, bool SonsLigados, bool MusicaLigada, string PastaBios,
     Animacoes Animacoes, ConfigBackup Backup, Controles Controles, ConfigSync Sync,
-    IReadOnlyDictionary<SistemaId, AjustesImagem> Imagem);
+    IReadOnlyDictionary<SistemaId, AjustesImagem> Imagem,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapaBotoesJogo? BotoesJogo = null);
 
 /// <summary>
 /// <c>Partial&lt;Config&gt;</c> só no primeiro nível: <c>Controles</c>, <c>Backup</c>, <c>Sync</c> e <c>Imagem</c> (v12), se
@@ -287,7 +288,8 @@ public sealed record ConfigParcial(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConfigBackup? Backup = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Controles? Controles = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConfigSync? Sync = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<SistemaId, AjustesImagem>? Imagem = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<SistemaId, AjustesImagem>? Imagem = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapaBotoesJogo? BotoesJogo = null);
 
 /// <summary>
 /// v11 (§4.8): os grupos indivisíveis da sincronização, como saem no fio: <c>sram-auto</c> (o <c>.srm</c> e o auto-save

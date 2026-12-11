@@ -262,6 +262,7 @@ internal static class Program
             ArquivoSrm = Path.Combine(p.Pastas.Saves, p.Jogo.Chave + ".srm"),
             Slots = new SlotsPedido(p.Pastas.Saves, p.Recursos.Slots, p.Jogo.Sistema, p.Jogo.Chave, p.CarregarAuto, p.Jogo.TempoS),
             Controles = p.Controles,
+            BotoesJogo = p.Entrada.BotoesJogo ?? MapaBotoesJogo.Padrao,
             PastaCapturas = p.Pastas.Capturas, // v7: a captura de tela (pasta criada na 1ª)
             NomeJogo = p.Jogo.Nome,
             FusaoAberturaMs = p.Abertura?.FusaoMs, // v12 (T-194)

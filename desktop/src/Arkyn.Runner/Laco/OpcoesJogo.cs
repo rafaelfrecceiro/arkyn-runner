@@ -100,6 +100,8 @@ internal sealed record OpcoesJogo(
     /// <summary><c>controles</c> do pedido (v7: as 10 listas da central). Nulo = o padrão de fábrica (spikes).</summary>
     public Controles? Controles { get; init; }
 
+    public MapaBotoesJogo? BotoesJogo { get; init; }
+
     /// <summary>(v7) <c>pastas.capturas</c> do pedido: onde a captura de tela grava o PNG. Nulo = sem captura (spikes).</summary>
     public string? PastaCapturas { get; init; }
 

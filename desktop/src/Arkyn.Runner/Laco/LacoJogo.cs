@@ -173,14 +173,16 @@ internal static unsafe class LacoJogo
     /// </summary>
     internal static MaquinaAtalhos CriarAtalhos(Controles? controles)
     {
-        var maquina = new MaquinaAtalhos(controles ?? RegrasControles.Padrao, nome =>
-            SDL_GetScancodeFromName(nome) is var t && t != SDL_Scancode.SDL_SCANCODE_UNKNOWN ? (int)t : null);
+        var maquina = new MaquinaAtalhos(controles ?? RegrasControles.Padrao, Scancode);
         foreach (var atalho in maquina.Ignorados)
         {
             Log.Aviso($"Atalho sem suporte nesta versão: {RegrasControles.Rotulo(atalho)}.");
         }
         return maquina;
     }
+
+    internal static int? Scancode(string nome) => SDL_GetScancodeFromName(nome) is var t && t != SDL_Scancode.SDL_SCANCODE_UNKNOWN
+        ? (int)t : null;
 
     /// <summary>Frequência da tela principal (0 se a SDL não souber; o <see cref="Ritmo"/> cai no relógio).</summary>
     private static double HzTelaPrincipal()

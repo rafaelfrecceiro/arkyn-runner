@@ -70,6 +70,10 @@ internal sealed unsafe partial class SessaoJogo
                     break;
                 case SDL_EventType.SDL_EVENT_KEY_UP:
                     _atalhos.Tecla((int)ev.key.scancode, false, AgoraS());
+                    _tecladoJogo?.Soltar((int)ev.key.scancode);
+                    break;
+                case SDL_EventType.SDL_EVENT_WINDOW_FOCUS_LOST:
+                    _tecladoJogo?.Limpar();
                     break;
             }
         }
@@ -86,8 +90,14 @@ internal sealed unsafe partial class SessaoJogo
             case SDL_Scancode.SDL_SCANCODE_F5:
                 Estado = LacoJogo.Gravar(Nucleo);
                 break;
-            case SDL_Scancode.SDL_SCANCODE_F8 when Estado is not null:
-                LacoJogo.Carregar(Nucleo, Estado);
+            case SDL_Scancode.SDL_SCANCODE_F8:
+                if (Estado is not null)
+                {
+                    LacoJogo.Carregar(Nucleo, Estado);
+                }
+                break;
+            default:
+                _tecladoJogo?.Apertar((int)tecla);
                 break;
         }
     }
@@ -227,6 +237,7 @@ internal sealed unsafe partial class SessaoJogo
             case AcaoAtalho.AbrirPainel when _painel is { Aberto: false } painel:
                 _acelerarNoPainel.PainelAbriu(Aceleracao.Ativa); // T-163: guarda; o painel pausa e desliga
                 AbrirPainel(painel, Stopwatch.GetTimestamp());
+                _tecladoJogo?.Limpar();
                 _atalhos.PainelAbriu();
                 Hud.EsconderCola(); // o painel abriu: a cola some na hora (T-104)
                 return true;

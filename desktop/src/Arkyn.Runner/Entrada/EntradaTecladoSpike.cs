@@ -7,8 +7,8 @@ namespace Arkyn.Runner.Entrada;
 /// <summary>
 /// SÓ PARA O SPIKE T-009 (<c>--teclado-retropad</c>): teclado como RetroPad, no layout padrão do RetroArch
 /// (Z = B, X = A, A = Y, S = X, Q = L, W = R, Enter = Start, Shift direito = Select, setas = direcional).
-/// No produto o teclado nunca chega ao núcleo (RN-03). Existe para provar o latch num PC sem controle: lê o estado
-/// físico (<c>GetAsyncKeyState</c>), como a SDL lê o gamepad com eventos em segundo plano ligados.
+/// O spike lê o estado físico (<c>GetAsyncKeyState</c>) para testar o latch com mudanças de foco. O produto recebe
+/// eventos de teclado da janela SDL em <see cref="EntradaTecladoJogo"/>.
 /// </summary>
 internal sealed partial class EntradaTecladoSpike : IEntradaRetroPad
 {
