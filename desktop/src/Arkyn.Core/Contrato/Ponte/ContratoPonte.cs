@@ -54,6 +54,8 @@ public static class ContratoPonte
         ["backup.comparar"] = new(typeof(BackupIdP), typeof(BackupCompararR)),
         ["backup.restaurar"] = new(typeof(BackupRestaurarP), V),
         ["bios.baixar"] = new(typeof(BiosBaixarP), typeof(IniciadaR)), // v11 (ADR-023)
+        ["sync.vps.conectar"] = new(typeof(SyncVpsConectarP), V),
+        ["sync.vps.desconectar"] = new(V, V),
         ["sync.estado"] = new(V, typeof(SyncEstadoR)), // v11 (§4.8, ADR-024)
         ["sync.resolver"] = new(typeof(SyncResolverP), V),
         ["sync.pular"] = new(typeof(SyncPularP), V), // v11, adendo 1 (T-186)

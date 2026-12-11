@@ -192,7 +192,18 @@ public sealed record BackupRestaurarP(string Id, EscolhaConflitos Conflitos);
 public sealed record BiosBaixarP(IReadOnlyList<SistemaId> Sistemas);
 
 /// <summary>v11 (§4.8): <c>sync.estado</c>. <c>Ligado</c> = há pasta; <c>Pendentes</c> = jogos esperando envio.</summary>
-public sealed record SyncEstadoR(bool Ligado, string? Pasta, string Aparelho, int Pendentes, DateTimeOffset? UltimoEnvio, Erro? UltimoErro);
+public sealed record SyncEstadoR(bool Ligado, string? Pasta, string Aparelho, int Pendentes, DateTimeOffset? UltimoEnvio, Erro? UltimoErro)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ContaVps { get; init; }
+}
+
+public sealed class SyncVpsConectarP
+{
+    public required string Codigo { get; init; }
+
+    public override string ToString() => "SyncVpsConectarP(***)";
+}
 
 /// <summary>v11: o lado do conflito que continua (<c>este</c> = o deste aparelho; <c>outro</c> = o da nuvem).</summary>
 [JsonConverter(typeof(EnumCamel<LadoSync>))]
