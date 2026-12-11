@@ -36,15 +36,21 @@ internal static class CatalogoFiltros
         Pastas.TryGetValue(id, out var nome) ? Path.Combine(pasta, nome, nome + ".slangp") : throw new ArgumentException($"{id} não tem preset.", nameof(id));
 }
 
+internal unsafe interface ICadeiaFiltro : IDisposable
+{
+    double CargaMs { get; }
+    void Aplicar(SDL_Texture* entrada, SDL_Texture* alvo, ulong quadro);
+}
+
 /// <summary>Um filtro de shader no estágio de filtro do <see cref="VideoSdl"/>.</summary>
 internal sealed unsafe class FiltroShader : IFiltroVideo
 {
-    private readonly CadeiaLibrashader _cadeia;
+    private readonly ICadeiaFiltro _cadeia;
     private SDL_Texture* _alvo;
     private int _wAlvo, _hAlvo;
     private ulong _quadro;
 
-    public FiltroShader(FiltroId id, CadeiaLibrashader cadeia)
+    public FiltroShader(FiltroId id, ICadeiaFiltro cadeia)
     {
         Id = id;
         _cadeia = cadeia;
@@ -55,9 +61,6 @@ internal sealed unsafe class FiltroShader : IFiltroVideo
     public SDL_Texture* Jogo => _alvo;
 
     public double CargaMs => _cadeia.CargaMs;
-
-    /// <summary>A cadeia (testes: parâmetros que o shader recebe).</summary>
-    internal CadeiaLibrashader Cadeia => _cadeia;
 
     /// <summary>
     /// O preset do quadro para a textura-alvo do tamanho da área (px inteiros, como a <c>area</c> do contrato). A escala

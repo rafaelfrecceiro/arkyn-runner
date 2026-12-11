@@ -7,6 +7,7 @@ using Arkyn.Runner.Diagnostico;
 using Arkyn.Runner.Libretro;
 using Arkyn.Runner.Painel;
 using Arkyn.Runner.Saves;
+using Arkyn.Runner.Video;
 
 namespace Arkyn.Runner.Laco;
 
@@ -19,7 +20,7 @@ internal sealed class JogoCarregado : IDisposable
 {
     private readonly SalvosSessao? _salvos;
 
-    private JogoCarregado(SalvosSessao? salvos, Nucleo nucleo, DiscosJogo? discos, Sram? sram, SlotsJogo? slots, Stopwatch relogio)
+    private JogoCarregado(SalvosSessao? salvos, Nucleo nucleo, DiscosJogo? discos, Sram? sram, SlotsJogo? slots, Stopwatch relogio, VideoSdl? video)
     {
         _salvos = salvos;
         Nucleo = nucleo;
@@ -27,9 +28,12 @@ internal sealed class JogoCarregado : IDisposable
         Sram = sram;
         Slots = slots;
         Relogio = relogio;
+        Video = video;
     }
 
     public Nucleo Nucleo { get; }
+
+    public VideoSdl? Video { get; }
 
     /// <summary>T-117: os discos do <c>.m3u</c> (nulo num jogo de um disco só).</summary>
     public DiscosJogo? Discos { get; }
@@ -51,14 +55,21 @@ internal sealed class JogoCarregado : IDisposable
         // v21 (T-176): criado antes do núcleo, é descartado depois do retro_unload_game (devolve o bram.brm).
         var salvos = SalvosSessao.Criar(o.SalvosNucleo, o.PastaSaves, o.PastaSessaoSalvos);
         Nucleo? nucleo = null;
+        VideoSdl? video = null;
         try
         {
-            nucleo = Nucleo.Carregar(o.Nucleo, new ConfigNucleo(o.PastaSistema, salvos?.Pasta ?? o.PastaSaves, o.OpcoesNucleo, HzTela: hzTela, o.Dispositivo));
+            nucleo = Nucleo.Carregar(o.Nucleo, new ConfigNucleo(o.PastaSistema, salvos?.Pasta ?? o.PastaSaves, o.OpcoesNucleo, HzTela: hzTela, o.Dispositivo, PermitirOpenGl: true));
             nucleo.AntesDoLoad = salvos is null ? null : salvos.AntesDoLoad;
             if (!nucleo.CarregarJogo(o.Rom, o.PastaTmp))
             {
                 Log.Erro("O núcleo recusou o jogo (retro_load_game falso).");
                 return CodigoSaidaRunner.JogoRecusado;
+            }
+            if (nucleo.PedidoOpenGl is not null)
+            {
+                var (largura, altura) = LacoJogo.TamanhoJanela();
+                video = new VideoSdl(o.TelaCheia, largura, altura, escondida: true, openGl: true);
+                video.LigarOpenGl(nucleo);
             }
             // T-117: os discos do .m3u, antes dos slots, que gravam e restauram o disco.
             var discos = DiscosJogo.Criar(nucleo.Discos, nucleo.CaminhoJogo);
@@ -82,15 +93,22 @@ internal sealed class JogoCarregado : IDisposable
                 }
             }
             ConferirInicio(nucleo, o.Slots);
-            jogo = new JogoCarregado(salvos, nucleo, discos, sram, slots, relogio);
+            jogo = new JogoCarregado(salvos, nucleo, discos, sram, slots, relogio, video);
             return null;
         }
         finally
         {
             if (jogo is null)
             {
-                nucleo?.Dispose();
-                salvos?.Dispose();
+                try
+                {
+                    nucleo?.Dispose();
+                }
+                finally
+                {
+                    video?.Dispose();
+                    salvos?.Dispose();
+                }
             }
         }
     }
@@ -101,7 +119,19 @@ internal sealed class JogoCarregado : IDisposable
     /// <summary>O núcleo antes do bram.brm (T-176), como os <c>using</c> do laço de antes.</summary>
     public void Dispose()
     {
-        Nucleo.Dispose();
+        try
+        {
+            Nucleo.Dispose();
+        }
+        finally
+        {
+            Video?.Dispose();
+            FecharSalvos();
+        }
+    }
+
+    private void FecharSalvos()
+    {
         if (SemGravar)
         {
             _salvos?.Abandonar();

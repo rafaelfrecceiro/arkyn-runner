@@ -63,6 +63,56 @@
       "dats": ["Nintendo - Super Nintendo Entertainment System"]
     },
     {
+      "id": "n64",
+      "nome": "Nintendo 64",
+      "sigla": "N64",
+      "cor": "sis-n64",
+      "grupo": "moderno",
+      "extensoes": [
+        ".z64",
+        ".v64",
+        ".n64",
+        ".zip"
+      ],
+      "nucleo": {
+        "id": "mupen64plus_next",
+        "nome": "Mupen64Plus-Next",
+        "versao": "3.0-Vulkan 8623e49",
+        "licenca": "GPL-2.0",
+        "fonte": "https://github.com/libretro/mupen64plus-libretro-nx/tree/8623e490a8773fcb6c10f424cebbdb0ac44e88ea",
+        "arquivo": "mupen64plus_next_libretro.dll",
+        "url": "nucleos/mupen64plus_next-3.0-vulkan-8623e49-23048cc0.zip",
+        "sha256": "89153641c63bccef66a6612cc34ff9bec94c48b5c1385a4fa1198b862cdb33c6",
+        "opcoes": {
+          "mupen64plus-rdp-plugin": "gliden64"
+        }
+      },
+      "bios": [],
+      "recursos": {
+        "rewind": false,
+        "velocidades": [
+          1
+        ],
+        "slots": 10
+      },
+      "entrada": {
+        "analogico": true
+      },
+      "imagem": {
+        "padrao": {
+          "proporcao": "nucleo",
+          "escalaInteira": false,
+          "filtro": "nitido"
+        },
+        "sugerido": "crt"
+      },
+      "screenscraperId": 14,
+      "thumbnailsNome": "Nintendo - Nintendo 64",
+      "dats": [
+        "Nintendo - Nintendo 64"
+      ]
+    },
+    {
       "id": "md",
       "nome": "Mega Drive",
       "sigla": "MD",
@@ -264,6 +314,59 @@
       "screenscraperId": 57,
       "thumbnailsNome": "Sony - PlayStation",
       "dats": ["Sony - PlayStation"]
+    },
+    {
+      "id": "psp",
+      "nome": "PlayStation Portable",
+      "sigla": "PSP",
+      "cor": "sis-psp",
+      "grupo": "moderno",
+      "extensoes": [
+        ".iso",
+        ".cso"
+      ],
+      "nucleo": {
+        "id": "ppsspp",
+        "nome": "PPSSPP",
+        "versao": "v2.0-69-gc15ccdb9",
+        "licenca": "GPL-2.0",
+        "fonte": "https://github.com/hrydgard/ppsspp/tree/c15ccdb9d0fbeabf81e06a8204ce41d1dfd1e53a",
+        "arquivo": "ppsspp_libretro.dll",
+        "url": "nucleos/ppsspp-2.0-69-gc15ccdb9-a6cf5851-b1e6b10f.zip",
+        "sha256": "2fe3dd9176e2e3c1ddbe2c7f3f84bc192c6d06b1345a3093428559ee41ff4d49",
+        "opcoes": {
+          "ppsspp_backend": "opengl",
+          "ppsspp_internal_resolution": "480x272"
+        },
+        "arquivosSistema": [
+          "PPSSPP/compat.ini",
+          "PPSSPP/flash0/font/ltn0.pgf"
+        ]
+      },
+      "bios": [],
+      "recursos": {
+        "rewind": false,
+        "velocidades": [
+          1
+        ],
+        "slots": 10
+      },
+      "entrada": {
+        "analogico": true
+      },
+      "imagem": {
+        "padrao": {
+          "proporcao": "nucleo",
+          "escalaInteira": false,
+          "filtro": "nitido"
+        },
+        "sugerido": "lcd"
+      },
+      "screenscraperId": 61,
+      "thumbnailsNome": "Sony - PlayStation Portable",
+      "dats": [
+        "Sony - PlayStation Portable"
+      ]
     },
     {
       "id": "a2600",

@@ -42,14 +42,7 @@ public static class LeitorIsoPs1
             {
                 continue;
             }
-            // Registro da pasta raiz: 34 bytes a partir do byte 156 do descritor primário.
-            var raiz = descritor.AsSpan(156, 34);
-            var conteudo = leitor.Extensao(Lba(raiz), Math.Min(TamanhoDe(raiz), TetoPastaRaiz));
-            if (conteudo is null || AcharArquivo(conteudo, "SYSTEM.CNF") is not { } cnf)
-            {
-                return null;
-            }
-            var texto = leitor.Extensao(cnf.Lba, Math.Min(cnf.Tamanho, TetoSystemCnf));
+            var texto = LerArquivo(descritor, leitor.Extensao, ["SYSTEM.CNF"], TetoSystemCnf);
             return texto is null ? null : SerialDoBoot(Encoding.ASCII.GetString(texto));
         }
         return null;
@@ -71,6 +64,30 @@ public static class LeitorIsoPs1
             return Normalizacao.ChaveSerial(valor[(corte + 1)..]);
         }
         return null;
+    }
+
+    // ISO 9660 é comum aos discos de PS1 e PSP. O chamador fornece a leitura de setores de seu formato.
+    internal static byte[]? LerArquivo(
+        byte[] descritor, Func<long, int, byte[]?> ler, string[] caminho, int limite)
+    {
+        if (descritor.Length != DadosPorSetor || descritor[0] != 1
+            || !descritor.AsSpan(1, 5).SequenceEqual("CD001"u8)
+            || descritor[156] < 34)
+        {
+            return null;
+        }
+        var raiz = descritor.AsSpan(156, 34);
+        var extensao = (Lba: Lba(raiz), Tamanho: TamanhoDe(raiz));
+        foreach (var nome in caminho)
+        {
+            var pasta = ler(extensao.Lba, Math.Min(extensao.Tamanho, TetoPastaRaiz));
+            if (pasta is null || AcharArquivo(pasta, nome) is not { } registro)
+            {
+                return null;
+            }
+            extensao = registro;
+        }
+        return ler(extensao.Lba, Math.Min(extensao.Tamanho, limite));
     }
 
     private static long Lba(ReadOnlySpan<byte> registro) => BinaryPrimitives.ReadUInt32LittleEndian(registro[2..]);

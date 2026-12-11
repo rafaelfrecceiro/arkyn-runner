@@ -3,6 +3,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Arkyn.Runner.Diagnostico;
 using Arkyn.Runner.Entrada;
+using Arkyn.Runner.Video;
+using static SDL.SDL3;
 
 namespace Arkyn.Runner.Libretro;
 
@@ -12,7 +14,7 @@ internal sealed class NucleoInvalidoException(string mensagem, Exception? intern
 /// <param name="Dispositivo">(v10, T-159) <c>entrada.dispositivo</c> do pedido: o tipo de controle pedido na porta 1
 /// (<c>"dualshock"</c> no PS1); nulo = o padrão (RetroPad).</param>
 internal sealed record ConfigNucleo(string PastaSistema, string PastaSaves, IReadOnlyDictionary<string, string>? Opcoes = null, double HzTela = 60,
-    string? Dispositivo = null);
+    string? Dispositivo = null, bool PermitirOpenGl = false);
 
 /// <summary>Um tipo de controle que o núcleo publica numa porta (<c>retro_controller_description</c>).</summary>
 internal readonly record struct DescricaoControle(string Nome, uint Id);
@@ -49,6 +51,14 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
     private readonly delegate* unmanaged[Cdecl]<uint, nuint> _getMemorySize;
 
     private byte[] _quadro = [];
+    private VideoOpenGl? _videoOpenGl;
+    private bool _contextoIniciado;
+    private bool _negociacaoOpenGlEncerrada;
+    private bool _pixelsOpenGlPendentes;
+    private FormatoPixel _formatoSoftware = FormatoPixel.Rgb1555;
+    public RetroHwRender? PedidoOpenGl { get; private set; }
+    public bool UltimoQuadroOpenGl { get; private set; }
+    public long NumeroQuadroOpenGl { get; private set; }
     private short[] _audio = new short[8192];
 
     private Nucleo(nint lib, ConfigNucleo config)
@@ -86,7 +96,7 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
     /// <summary><c>valid_extensions</c> do núcleo (ex.: <c>"gb|gbc|dmg"</c>): escolhe a entrada certa dentro de um zip.</summary>
     public string ExtensoesValidas { get; private set; } = "";
     public RetroSystemAvInfo Av { get; private set; }
-    public FormatoPixel Formato { get; private set; } = FormatoPixel.Rgb1555;
+    public FormatoPixel Formato => UltimoQuadroOpenGl ? FormatoPixel.Xrgb8888 : _formatoSoftware;
     public ulong QuirksSerializacao { get; private set; }
     public IEntradaRetroPad? Entrada { get; set; }
 
@@ -109,7 +119,23 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
     public Action<string>? AntesDoLoad { get; set; }
 
     /// <summary>Último quadro, compactado (pitch = largura × bytes por pixel).</summary>
-    public ReadOnlySpan<byte> Quadro => _quadro.AsSpan(0, LarguraQuadro * AlturaQuadro * BytesPorPixel);
+    public ReadOnlySpan<byte> Quadro
+    {
+        get
+        {
+            var tamanho = checked(LarguraQuadro * AlturaQuadro * BytesPorPixel);
+            if (_pixelsOpenGlPendentes)
+            {
+                if (_quadro.Length < tamanho)
+                {
+                    _quadro = new byte[tamanho];
+                }
+                _videoOpenGl!.LerQuadro(_quadro.AsSpan(0, tamanho), LarguraQuadro, AlturaQuadro);
+                _pixelsOpenGlPendentes = false;
+            }
+            return _quadro.AsSpan(0, tamanho);
+        }
+    }
     public int LarguraQuadro { get; private set; }
     public int AlturaQuadro { get; private set; }
     public int BytesPorPixel => Formato == FormatoPixel.Xrgb8888 ? 4 : 2;
@@ -237,12 +263,16 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
         _getAvInfo(&av);
         Av = av;
         var g = av.Geometry;
-        _quadro = new byte[g.MaxWidth * g.MaxHeight * 4];
+        if (PedidoOpenGl is null)
+        {
+            _quadro = new byte[g.MaxWidth * g.MaxHeight * 4];
+        }
         _setControllerPortDevice(0, dispositivo?.Id ?? Retro.DispositivoJoypad);
         if (dispositivo is { } d)
         {
             Log.Info($"Controle na porta 1: {d.Nome} (dispositivo {d.Id}).");
         }
+        _negociacaoOpenGlEncerrada = true;
         Log.Info($"Jogo carregado: {g.BaseWidth}x{g.BaseHeight} (máx {g.MaxWidth}x{g.MaxHeight}, aspecto {g.AspectRatio:0.###}), {av.Timing.Fps:0.####} fps, {av.Timing.SampleRate:0.##} Hz, pixel {Formato}");
         return true;
     }
@@ -278,14 +308,45 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
         return null;
     }
 
-    public void Rodar() => _run();
+    public void LigarOpenGl(VideoOpenGl video)
+    {
+        var pedido = PedidoOpenGl ?? throw new InvalidOperationException("O núcleo não pediu OpenGL.");
+        _videoOpenGl = video;
+        using var contexto = new ContextoNucleo(video);
+        pedido.Reset();
+        _contextoIniciado = true;
+    }
 
-    public void Reiniciar() => _reset();
+    public void Rodar()
+    {
+        using var contexto = new ContextoNucleo(_videoOpenGl);
+        _run();
+    }
+
+    public void Reiniciar()
+    {
+        using var contexto = new ContextoNucleo(_videoOpenGl);
+        _reset();
+    }
+
+    private readonly ref struct ContextoNucleo
+    {
+        private readonly VideoOpenGl? _video;
+
+        public ContextoNucleo(VideoOpenGl? video)
+        {
+            _video = video;
+            _video?.UsarNucleo();
+        }
+
+        public void Dispose() => _video?.UsarRenderer();
+    }
 
     public void DescartarAudio() => AmostrasAudio = 0;
 
     public byte[] Serializar()
     {
+        using var contexto = new ContextoNucleo(_videoOpenGl);
         var tamanho = _serializeSize();
         var dados = new byte[(int)tamanho];
         fixed (byte* p = dados)
@@ -304,6 +365,7 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
     /// <summary>Serializa no buffer do chamador, sem alocar (rewind). Falso se o núcleo recusar.</summary>
     public bool SerializarEm(Span<byte> destino)
     {
+        using var contexto = new ContextoNucleo(_videoOpenGl);
         fixed (byte* p = destino)
         {
             return _serialize(p, (nuint)destino.Length) != 0;
@@ -312,6 +374,7 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
 
     public bool Desserializar(ReadOnlySpan<byte> dados)
     {
+        using var contexto = new ContextoNucleo(_videoOpenGl);
         fixed (byte* p = dados)
         {
             return _unserialize(p, (nuint)dados.Length) != 0;
@@ -335,12 +398,21 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
 
     public void Dispose()
     {
-        if (_jogoCarregado)
+        using (new ContextoNucleo(_videoOpenGl))
         {
-            _unloadGame();
-            _jogoCarregado = false;
+            // O PPSSPP descarta o objeto que recebe context_destroy dentro de retro_unload_game.
+            if (_contextoIniciado && PedidoOpenGl is { } pedido && pedido.Destruir != null)
+            {
+                pedido.Destruir();
+                _contextoIniciado = false;
+            }
+            if (_jogoCarregado)
+            {
+                _unloadGame();
+                _jogoCarregado = false;
+            }
+            _deinit();
         }
-        _deinit();
         NativeLibrary.Free(_lib);
         if (_romNativa != null)
         {
@@ -383,8 +455,15 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
 
     private bool TratarAmbiente(uint comando, void* dados)
     {
-        var ok = Responder(comando & ~Retro.Experimental, dados);
-        Ambiente[comando & ~Retro.Experimental] = Ambiente.TryGetValue(comando & ~Retro.Experimental, out var r) ? (r.Vezes + 1, ok) : (1, ok);
+        const uint setHwRenderExperimental = ComandosAmbiente.SetHwRender | Retro.Experimental;
+        var ok = comando switch
+        {
+            ComandosAmbiente.SetHwSharedContext => _config.PermitirOpenGl,
+            setHwRenderExperimental => NegociarOpenGl((RetroHwRender*)dados, experimental: true),
+            _ => Responder(comando & ~Retro.Experimental, dados),
+        };
+        var chave = comando == ComandosAmbiente.SetHwSharedContext ? comando : comando & ~Retro.Experimental;
+        Ambiente[chave] = Ambiente.TryGetValue(chave, out var r) ? (r.Vezes + 1, ok) : (1, ok);
         return ok;
     }
 
@@ -426,7 +505,7 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
                 {
                     return false;
                 }
-                Formato = (FormatoPixel)f;
+                _formatoSoftware = (FormatoPixel)f;
                 return true;
             case ComandosAmbiente.GetVariable:
                 return Opcoes.Responder((RetroVariable*)dados);
@@ -498,8 +577,21 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
                 Av = av;
                 return true;
             case ComandosAmbiente.SetSystemAvInfo:
-                Av = *(RetroSystemAvInfo*)dados;
-                _quadro = new byte[Av.Geometry.MaxWidth * Av.Geometry.MaxHeight * 4];
+                var novoAv = *(RetroSystemAvInfo*)dados;
+                if (_videoOpenGl is { } gl)
+                {
+                    // Preserva a miniatura anterior enquanto o núcleo ainda não entregou a nova resolução.
+                    if (_pixelsOpenGlPendentes)
+                    {
+                        _ = Quadro;
+                    }
+                    gl.Redimensionar(novoAv.Geometry);
+                }
+                else if (PedidoOpenGl is null)
+                {
+                    _quadro = new byte[novoAv.Geometry.MaxWidth * novoAv.Geometry.MaxHeight * 4];
+                }
+                Av = novoAv;
                 return true;
             case ComandosAmbiente.GetDiskControlInterfaceVersion:
                 *(uint*)dados = 1; // T-117: a interface estendida (com rótulo e disco inicial)
@@ -509,11 +601,46 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
             case ComandosAmbiente.SetDiskControlInterface:
                 // Reserva: núcleo que não conhece a estendida. Se ele mandar as duas, fica a estendida.
                 return Discos is ControleDiscosLibretro { Estendida: true } || RegistrarDiscos(ControleDiscosLibretro.DeBasica((RetroDiskControlCallback*)dados));
-            case ComandosAmbiente.SetHwRender: // MVP: só render por software (ADR-003)
+            case ComandosAmbiente.GetPreferredHwRender when _config.PermitirOpenGl && dados != null:
+                *(ContextoHw*)dados = ContextoHw.OpenGlCore;
+                return true;
+            case ComandosAmbiente.SetHwRender:
+                return NegociarOpenGl((RetroHwRender*)dados);
             default:
                 return false;
         }
     }
+
+    private bool NegociarOpenGl(RetroHwRender* dados, bool experimental = false)
+    {
+        if (!_config.PermitirOpenGl || dados == null || _negociacaoOpenGlEncerrada)
+        {
+            return false;
+        }
+        // A ABI experimental antiga termina no campo depth.
+        var pedido = experimental
+            ? new RetroHwRender { Tipo = dados->Tipo, Reset = dados->Reset, Profundidade = dados->Profundidade }
+            : *dados;
+        if (pedido.Tipo is not (ContextoHw.OpenGl or ContextoHw.OpenGlCore)
+            || pedido.Reset == null || (pedido.Tipo == ContextoHw.OpenGlCore
+                && (pedido.VersaoMaior < 3 || pedido.VersaoMaior > int.MaxValue || pedido.VersaoMenor > int.MaxValue)))
+        {
+            Log.Aviso($"Contexto de vídeo do núcleo não suportado: {pedido.Tipo} {pedido.VersaoMaior}.{pedido.VersaoMenor}.");
+            return false;
+        }
+
+        dados->Framebuffer = &CbFramebuffer;
+        dados->Endereco = &CbEnderecoGl;
+        PedidoOpenGl = pedido;
+        return true;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nuint CbFramebuffer() => Atual?._videoOpenGl?.IdFramebuffer ?? 0;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint CbEnderecoGl(byte* nome) =>
+        nome == null ? 0 : SDL_GL_GetProcAddress(Marshal.PtrToStringUTF8((nint)nome)!);
 
     private bool RegistrarDiscos(ControleDiscosLibretro? controle)
     {
@@ -537,6 +664,23 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
             QuadroNovo = true;
             return;
         }
+        if (dados == (void*)(nint)(-1)) // RETRO_HW_FRAME_BUFFER_VALID
+        {
+            if (_videoOpenGl is not { } gl || !gl.Cabe(largura, altura))
+            {
+                throw new FalhaMidiaException($"Quadro OpenGL inválido ({largura}x{altura}).");
+            }
+            gl.ConcluirQuadro();
+            LarguraQuadro = (int)largura;
+            AlturaQuadro = (int)altura;
+            UltimoQuadroOpenGl = true;
+            NumeroQuadroOpenGl++;
+            _pixelsOpenGlPendentes = true;
+            QuadroNovo = true;
+            return;
+        }
+        UltimoQuadroOpenGl = false;
+        _pixelsOpenGlPendentes = false;
         var bpp = BytesPorPixel;
         var linha = (int)largura * bpp;
         var total = linha * (int)altura;

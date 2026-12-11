@@ -14,7 +14,7 @@ namespace Arkyn.Runner.Video;
 /// devolvido depois): a SDL guarda parte do estado do D3D11 só na criação do renderer e, sem a troca, desenhava preto
 /// depois da librashader (a bancada da T-193 lia o alvo direto e não via).
 /// </summary>
-internal sealed unsafe class CadeiaLibrashader : IDisposable
+internal sealed unsafe class CadeiaLibrashader : ICadeiaFiltro
 {
     private readonly SDL_Renderer* _renderer;
     private readonly Librashader _libra;

@@ -91,7 +91,8 @@ internal sealed class EntradaComLatch(IReadOnlyList<IEntradaRetroPad> fontes, bo
         {
             return 0; // o analógico já chega como D-pad: nada de entrada dupla (§6.4)
         }
-        return Cru(porta, indice, id);
+        var controle = Cru(porta, indice, id);
+        return controle != 0 ? controle : TecladoJogo?.Analogico(porta, indice, id) ?? 0;
     }
 
     /// <summary>A direção do analógico esquerdo agora (nenhuma sem a flag: aí o eixo vai cru ao núcleo).</summary>

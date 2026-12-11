@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 using System.Buffers;
+using System.Buffers.Binary;
 using System.IO.Hashing;
 using Arkyn.Core.Contrato.Ponte;
 
@@ -25,6 +26,57 @@ public static class Crc32Rom
 
     private const int TamanhoBloco = 1 << 20;
 
+    private static (uint Crc, long Tamanho) CalcularN64(Stream fluxo, long tamanho, CancellationToken ct)
+    {
+        if (tamanho < 64 || tamanho % 4 != 0)
+        {
+            throw new InvalidDataException("Tamanho de cartucho N64 inválido.");
+        }
+        var bloco = ArrayPool<byte>.Shared.Rent(TamanhoBloco);
+        try
+        {
+            var crc = new Crc32();
+            var mascara = 0;
+            for (long lidos = 0; lidos < tamanho;)
+            {
+                ct.ThrowIfCancellationRequested();
+                var dados = bloco.AsSpan(0, (int)Math.Min(TamanhoBloco, tamanho - lidos));
+                if (fluxo.ReadAtLeast(dados, dados.Length, throwOnEndOfStream: false) != dados.Length)
+                {
+                    throw new InvalidDataException("Cartucho N64 truncado.");
+                }
+                if (lidos == 0)
+                {
+                    mascara = BinaryPrimitives.ReadUInt32BigEndian(dados) switch
+                    {
+                        0x80371240 => 0, // Z64
+                        0x37804012 => 1, // V64
+                        0x40123780 => 3, // N64
+                        _ => throw new InvalidDataException("Cabeçalho de cartucho N64 inválido."),
+                    };
+                }
+                if (mascara != 0)
+                {
+                    for (var i = 0; i < dados.Length; i++)
+                    {
+                        var par = i ^ mascara;
+                        if (i < par)
+                        {
+                            (dados[i], dados[par]) = (dados[par], dados[i]);
+                        }
+                    }
+                }
+                crc.Append(dados);
+                lidos += dados.Length;
+            }
+            return (crc.GetCurrentHashAsUInt32(), tamanho);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(bloco);
+        }
+    }
+
     /// <summary>Quantos bytes do começo não entram no CRC.</summary>
     /// <param name="inicio">Os primeiros bytes do arquivo (pelo menos 4 para o NES).</param>
     /// <param name="tamanho">Tamanho total do arquivo.</param>
@@ -44,6 +96,10 @@ public static class Crc32Rom
     /// <returns>CRC32 e tamanho do conteúdo sem o cabeçalho.</returns>
     public static (uint Crc, long Tamanho) Calcular(Stream fluxo, SistemaId sistema, long tamanho, CancellationToken ct = default)
     {
+        if (sistema == SistemaId.N64)
+        {
+            return CalcularN64(fluxo, tamanho, ct);
+        }
         if (sistema == SistemaId.Md && tamanho is > 0 and <= LimiteMd)
         {
             return CalcularMd(fluxo, (int)tamanho, ct);

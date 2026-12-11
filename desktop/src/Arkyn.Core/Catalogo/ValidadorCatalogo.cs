@@ -111,6 +111,12 @@ public static partial class ValidadorCatalogo
         }
         ValidarBiosV21(s, p);
         ValidarSalvos(n, p);
+        if (n.ArquivosSistema is { } arquivos && (arquivos.Count == 0
+            || arquivos.Any(a => a.Split('/').Any(parte => parte.Length == 0 || parte.All(c => c == '.')
+                || parte.EndsWith('.') || parte.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '.'))))))
+        {
+            p.Add("nucleo.arquivosSistema deve listar arquivos relativos à pasta system do pacote.");
+        }
 
         ValidarRecursos(s, p);
 

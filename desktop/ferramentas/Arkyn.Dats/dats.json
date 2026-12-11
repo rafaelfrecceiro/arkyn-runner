@@ -262,6 +262,21 @@
           "sha256": "7b3a93ecd7df66ef57f26dca9ed3e6eed2986fdcc75aef456434d622da3e3490"
         }
       ]
+    },
+    {
+      "nome": "Nintendo - Nintendo 64",
+      "caminho": "metadat/no-intro/Nintendo - Nintendo 64.dat",
+      "sha256": "706972550f41d62547d742c0155dbda3528536f54ad1c94fd6bdd58a1a908fcc",
+      "indice": "crc",
+      "ignorarExtensoes": [
+        ".v64"
+      ]
+    },
+    {
+      "nome": "Sony - PlayStation Portable",
+      "caminho": "metadat/redump/Sony - PlayStation Portable.dat",
+      "sha256": "e66ed3fbc97967121cb045d26e5099ce09684bc8825cf946efce18e535454622",
+      "indice": "serial"
     }
   ]
 }

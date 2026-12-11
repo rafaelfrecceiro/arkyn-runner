@@ -45,9 +45,9 @@ public sealed class LeitorRom(CatalogoSistemas catalogo) : ILeitorRom
     /// varredura relê o que ainda não foi identificado com a versão antiga. 2 = B-017 (Mega Drive <c>.smd</c>,
     /// <c>.md</c> MGD e cabeçalho de 512 bytes convertidos para binário); 3 = T-115 (serial do PS1 dentro do <c>.chd</c>);
     /// 4 = T-175 (v21: <c>.bin</c> de Mega Drive, Atari 2600 ou 5200 pelo conteúdo e pela pasta; disco de PS1 ou Sega CD
-    /// pelo setor 0).
+    /// pelo setor 0). 5 = normaliza cartuchos de N64 e identifica discos de PSP pelo PARAM.SFO.
     /// </summary>
-    public const int Versao = 4;
+    public const int Versao = 5;
 
     /// <summary>(v21, §6.3) Até este tamanho, um <c>.bin</c> sem <c>SEGA</c> em 0x100 é de Atari 2600 (o maior do DAT tem 64 KB).</summary>
     public const long TetoBin2600 = 64 * 1024;
@@ -55,7 +55,7 @@ public sealed class LeitorRom(CatalogoSistemas catalogo) : ILeitorRom
     private static readonly byte[] AssinaturaSega = "SEGA"u8.ToArray();
 
     /// <summary>Formatos de disco: identificados pelo serial, não pelo CRC.</summary>
-    public static readonly IReadOnlySet<string> ExtensoesDisco = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".cue", ".m3u", ".chd" };
+    public static readonly IReadOnlySet<string> ExtensoesDisco = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".cue", ".m3u", ".chd", ".iso", ".cso" };
 
     /// <summary>Sincronismo de um setor bruto de CD (<c>00 FF×10 00</c>): um <c>.bin</c> assim é trilha de disco, não cartucho.</summary>
     private static readonly byte[] SincronismoCd = [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00];
@@ -71,6 +71,9 @@ public sealed class LeitorRom(CatalogoSistemas catalogo) : ILeitorRom
                 ".cue" => LerCue(caminho),
                 ".m3u" => LerM3u(caminho),
                 ".chd" => LerChd(caminho),
+                ".iso" or ".cso" => Aceita(SistemaId.Psp, extensao)
+                    ? LeitorDiscoPsp.Ler(caminho, comprimido: extensao == ".cso")
+                    : ImpressaoRom.NaoEJogo,
                 _ => LerCartucho(caminho, extensao, ct),
             };
         }
@@ -162,6 +165,8 @@ public sealed class LeitorRom(CatalogoSistemas catalogo) : ILeitorRom
     {
         switch (sistema)
         {
+            case SistemaId.N64:
+                return true;
             case SistemaId.Snes:
                 return entrada.Length % 1024 == Crc32Rom.TamanhoCopiadoraSnes;
             case SistemaId.Nes:

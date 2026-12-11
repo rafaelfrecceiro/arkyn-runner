@@ -159,6 +159,7 @@ internal static class ComandosAmbiente
     public const uint GetPlaylistDirectory = 79, GetFileBrowserStartDirectory = 80, GetTargetSampleRate = 81;
     public const uint GetNetplayClientIndex = 82, ExecMemAlloc = 83, ExecMemFree = 84, GetAudioSampleBatchFloat = 85;
     public const uint GetMemoryStatus = 86;
+    public const uint SetHwSharedContext = 44 | Retro.Experimental;
 
     private static readonly Dictionary<uint, string> Nomes = typeof(ComandosAmbiente)
         .GetFields()
@@ -167,8 +168,12 @@ internal static class ComandosAmbiente
 
     public static string Nome(uint comando)
     {
+        if (Nomes.TryGetValue(comando, out var nome))
+        {
+            return nome;
+        }
         var limpo = comando & ~Retro.Experimental;
-        return Nomes.TryGetValue(limpo, out var nome) ? nome : $"DESCONHECIDO_{limpo}";
+        return Nomes.TryGetValue(limpo, out nome) ? nome : $"DESCONHECIDO_{limpo}";
     }
 
     // GetCanDupe -> GET_CAN_DUPE

@@ -15,7 +15,7 @@ namespace Arkyn.Core.Contrato.Ponte;
 /// até lá só existem no fio, e a UI e o Shell mostram só os sistemas que o catálogo tem.
 /// </summary>
 [JsonConverter(typeof(EnumCamel<SistemaId>))]
-public enum SistemaId { Nes, Snes, Md, Sms, Gb, Gba, Ps1, Gg, Segacd, A2600, A5200 }
+public enum SistemaId { Nes, Snes, Md, Sms, Gb, Gba, Ps1, Gg, Segacd, A2600, A5200, N64, Psp }
 
 public sealed record Recursos(bool Rewind, IReadOnlyList<int> Velocidades, int Slots);
 

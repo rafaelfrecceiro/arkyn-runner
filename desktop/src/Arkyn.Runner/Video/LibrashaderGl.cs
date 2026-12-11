@@ -3,10 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Arkyn.Runner.Video;
 
-/// <summary>
-/// (T-193, bancada) A cadeia OpenGL da librashader (critério 3 do ADR-020, caminho da 0.6). Só existe no Debug e na
-/// configuração Bancada, como o resto de <c>Spike/</c>; o Runner de produção usa só a cadeia D3D11.
-/// </summary>
+/// <summary>Bindings do backend OpenGL da librashader.</summary>
 internal sealed unsafe partial class Librashader
 {
     public nint CriarCadeiaGl(ref nint preset, nint carregador, ushort versaoGlsl)

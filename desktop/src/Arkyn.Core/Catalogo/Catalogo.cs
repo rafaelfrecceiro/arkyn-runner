@@ -93,7 +93,8 @@ public sealed record NucleoCatalogo(
     string Sha256,
     IReadOnlyDictionary<string, string> Opcoes,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Provisorio = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SalvoNucleo>? Salvos = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SalvoNucleo>? Salvos = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ArquivosSistema = null);
 
 /// <summary>
 /// (v21, §6.3, ADR-025) Um arquivo de save que o próprio núcleo grava no diretório de save, fora do SAVE_RAM (no Sega CD,

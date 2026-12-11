@@ -63,6 +63,27 @@ public sealed class EntradaTecladoJogoTests
         Assert.Equal(0, entrada.Botoes(0));
     }
 
+    [Theory]
+    [InlineData(SistemaId.N64, true)]
+    [InlineData(SistemaId.Psp, false)]
+    public void Teclado_separa_o_stick_do_direcional_e_respeita_remapeamentos(SistemaId sistema, bool temC)
+    {
+        var teclas = new Dictionary<string, int> { ["Up"] = 1, ["F"] = 2, ["I"] = 3, ["H"] = 4 };
+        var mapa = MapaBotoesJogo.Padrao with { Teclado = new Dictionary<BotaoPad, string> { [BotaoPad.A] = "H" } };
+        var teclado = new EntradaTecladoJogo(mapa, t => teclas.TryGetValue(t, out var id) ? id : null, sistema);
+        var entrada = new EntradaComLatch([]) { TecladoJogo = teclado };
+        foreach (var tecla in teclas.Values)
+        {
+            teclado.Apertar(tecla);
+        }
+        entrada.Atualizar();
+        Assert.Equal((ushort)(Bit(BotaoPad.DpUp) | Bit(BotaoPad.A)), entrada.Botoes(0));
+        Assert.Equal(-short.MaxValue, entrada.Analogico(0, 0, 0));
+        Assert.Equal(temC ? -short.MaxValue : 0, entrada.Analogico(0, 1, 1));
+        teclado.Limpar();
+        Assert.Equal(0, entrada.Analogico(0, 0, 0));
+    }
+
     private static ushort Bit(BotaoPad b) => MaquinaAtalhos.Bit(b);
 
     private sealed class Controle : IEntradaRetroPad

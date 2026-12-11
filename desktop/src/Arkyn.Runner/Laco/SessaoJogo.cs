@@ -62,7 +62,7 @@ internal sealed partial class SessaoJogo : IDisposable
         {
             var (larguraJanela, alturaJanela) = LacoJogo.TamanhoJanela();
             _abertura = o.FusaoAberturaMs is { } fusao && canal is not null ? new AberturaJogo(fusao) : null;
-            _video = Guardar(new VideoSdl(o.TelaCheia, larguraJanela, alturaJanela, escondida: _abertura is not null));
+            _video = jogo.Video ?? Guardar(new VideoSdl(o.TelaCheia, larguraJanela, alturaJanela, escondida: _abertura is not null));
             if (o.Imagem is { } ajustes)
             {
                 _video.DefinirAjustes(ajustes); // v12 (T-197): área e filtro do sistema
@@ -72,7 +72,7 @@ internal sealed partial class SessaoJogo : IDisposable
             _entradaSdl = Guardar(new EntradaSdl());
             if (o.BotoesJogo is { } botoes)
             {
-                _tecladoJogo = new EntradaTecladoJogo(botoes, LacoJogo.Scancode);
+                _tecladoJogo = new EntradaTecladoJogo(botoes, LacoJogo.Scancode, o.Sistema);
             }
             _entrada = MontarEntrada();
             _atalhos = LacoJogo.CriarAtalhos(o.Controles); // T-032/T-096: combos retidos, botões reservados, teclas e paddles (§6.4)
@@ -165,7 +165,7 @@ internal sealed partial class SessaoJogo : IDisposable
     /// <summary>Roda o jogo até sair; depois grava o auto-save e o <c>.srm</c>, avisa o Shell e escreve o resumo.</summary>
     public void Rodar()
     {
-        if (_abertura is not null)
+        if (_abertura is not null || _video.OpenGl is not null)
         {
             // v12 (T-194): o 1º quadro do jogo, fora da tela (a janela está escondida), já na textura.
             Nucleo.Rodar();
@@ -175,6 +175,10 @@ internal sealed partial class SessaoJogo : IDisposable
         // abertura, antes do carregado: o mostrar só troca a imagem e apresenta).
         _video.Apresentar(Nucleo);
         _audio.Iniciar(_alvoMs);
+        if (_abertura is null)
+        {
+            _video.Mostrar();
+        }
         _periodoMs = _video.HzTela > 0 ? 1000.0 / _video.HzTela : 0;
         if (_abertura is { } abertura && !EsperarMostrar(abertura))
         {

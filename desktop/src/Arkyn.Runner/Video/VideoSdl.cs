@@ -9,7 +9,7 @@ using static SDL.SDL3;
 namespace Arkyn.Runner.Video;
 
 /// <summary>
-/// Janela e apresentação (§6.4): SDL3 Renderer em D3D11 com vsync, tela cheia sem borda. (v12, T-197) O pipeline de
+/// Janela e apresentação (§6.4): renderer SDL3 D3D11 ou OpenGL com vsync, tela cheia sem borda. O pipeline de
 /// vídeo v2 do ADR-020: área (<see cref="AreaJogo"/>) → filtro (<see cref="IFiltroVideo"/>: o <see cref="FiltroNitido"/>,
 /// o visual da 0.4.3, ou, desde a T-199, um <see cref="FiltroShader"/> pela librashader) → abertura → HUD → present.
 /// </summary>
@@ -18,16 +18,22 @@ internal sealed unsafe class VideoSdl : IDisposable
     private readonly SDL_Window* _janela;
     private readonly SDL_Renderer* _renderer;
     private SDL_Texture* _texQuadro;
+    private bool _gpu;
+    private long _numeroQuadroOpenGl;
     private int _wQuadro, _hQuadro;
     private FormatoPixel _formato;
 
     /// <param name="escondida">(v12, T-194) Com a abertura no pedido: a janela nasce escondida e só aparece no <see cref="Revelar"/>.</param>
     /// <param name="altaDensidade">(T-199) Falso = a janela sem alta densidade (o tamanho pedido em px mesmo com o Windows em
     /// 150%): as amostras dos filtros saem a 1080 linhas em qualquer PC.</param>
-    public VideoSdl(bool telaCheia, int larguraJanela, int alturaJanela, bool escondida = false, bool altaDensidade = true)
+    public VideoSdl(bool telaCheia, int larguraJanela, int alturaJanela, bool escondida = false, bool altaDensidade = true, bool openGl = false)
     {
         _filtro = _nitido;
         var flags = (altaDensidade ? SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY : 0) | (telaCheia ? SDL_WindowFlags.SDL_WINDOW_FULLSCREEN : SDL_WindowFlags.SDL_WINDOW_RESIZABLE);
+        if (openGl)
+        {
+            flags |= SDL_WindowFlags.SDL_WINDOW_OPENGL;
+        }
         if (escondida)
         {
             flags |= SDL_WindowFlags.SDL_WINDOW_HIDDEN;
@@ -38,8 +44,8 @@ internal sealed unsafe class VideoSdl : IDisposable
         {
             throw new FalhaMidiaException("SDL_CreateWindow: " + SDL_GetError());
         }
-        _renderer = SDL_CreateRenderer(_janela, "direct3d11");
-        if (_renderer == null)
+        _renderer = SDL_CreateRenderer(_janela, openGl ? "opengl" : "direct3d11");
+        if (_renderer == null && !openGl)
         {
             // D3D11 é o caminho do produto (ADR-003). Sem ele (driver de vídeo offscreen dos testes, máquina sem
             // D3D11), a SDL escolhe outro, em vez de o jogo nem abrir.
@@ -48,8 +54,9 @@ internal sealed unsafe class VideoSdl : IDisposable
         }
         if (_renderer == null)
         {
+            var erro = SDL_GetError();
             SDL_DestroyWindow(_janela);
-            throw new FalhaMidiaException("SDL_CreateRenderer: " + SDL_GetError());
+            throw new FalhaMidiaException($"SDL_CreateRenderer{(openGl ? " (OpenGL)" : "")}: {erro}");
         }
         if (!SDL_SetRenderVSync(_renderer, 1))
         {
@@ -65,6 +72,14 @@ internal sealed unsafe class VideoSdl : IDisposable
     }
 
     public double HzTela { get; }
+
+    public VideoOpenGl? OpenGl { get; private set; }
+
+    public void LigarOpenGl(Nucleo nucleo)
+    {
+        OpenGl = new VideoOpenGl(_janela, nucleo.PedidoOpenGl!.Value, nucleo.Av.Geometry);
+        nucleo.LigarOpenGl(OpenGl);
+    }
 
     /// <summary>Rewind segurado (T-030): os quadros novos sobem um pouco dessaturados (<see cref="Dessaturacao"/>).</summary>
     public bool Dessaturado { get; set; }
@@ -97,9 +112,6 @@ internal sealed unsafe class VideoSdl : IDisposable
     /// <summary>(T-199) O filtro que está desenhando (o pedido, ou o Nítido quando o pedido não carregou).</summary>
     public FiltroId FiltroAtivo => _filtro.Id;
 
-    /// <summary>(T-199) O filtro de shader ativo (testes: a cadeia e os parâmetros); nulo no Nítido.</summary>
-    internal FiltroShader? Shader => _shader;
-
     /// <summary>(T-199) A pasta dos presets (<c>filtros</c> ao lado do exe; os testes trocam).</summary>
     public string PastaFiltros { get; init; } = CatalogoFiltros.PastaPadrao;
 
@@ -109,7 +121,7 @@ internal sealed unsafe class VideoSdl : IDisposable
     /// <summary>
     /// (T-197, T-199) Troca os ajustes. O filtro novo carrega aqui, na thread do laço: na abertura, antes do
     /// <c>carregado</c> (a janela ainda escondida); no <c>imagem</c>, com o painel aberto. Filtro que não carrega (DLL
-    /// ausente, versão errada, renderer sem D3D11, preset com erro) = log de erro + Nítido, e o jogo segue (ADR-020 item 5).
+    /// ausente, versão errada, backend indisponível, preset com erro) = log de erro + Nítido, e o jogo segue (ADR-020 item 5).
     /// </summary>
     public void DefinirAjustes(AjustesImagem ajustes)
     {
@@ -135,7 +147,11 @@ internal sealed unsafe class VideoSdl : IDisposable
         var preset = CatalogoFiltros.Preset(PastaFiltros, id);
         try
         {
-            _shader = new FiltroShader(id, CadeiaLibrashader.Criar(_renderer, LibrashaderDaSessao(), preset));
+            var libra = LibrashaderDaSessao();
+            ICadeiaFiltro cadeia = OpenGl is { } gl
+                ? CadeiaLibrashaderGl.Criar(gl, _renderer, libra, preset)
+                : CadeiaLibrashader.Criar(_renderer, libra, preset);
+            _shader = new FiltroShader(id, cadeia);
             _filtro = _shader;
             Log.Info($"Filtro: {id} ({Path.GetFileName(preset)}) carregado em {_shader.CargaMs:0.0} ms");
         }
@@ -178,20 +194,19 @@ internal sealed unsafe class VideoSdl : IDisposable
     {
         if (nucleo.QuadroNovo && nucleo.LarguraQuadro > 0)
         {
-            GarantirTextura(nucleo.LarguraQuadro, nucleo.AlturaQuadro, nucleo.Formato);
-            var quadro = nucleo.Quadro;
-            if (Dessaturado)
+            if (nucleo is Nucleo { UltimoQuadroOpenGl: true } hw && !Dessaturado)
             {
-                if (_quadroDessaturado.Length < quadro.Length)
+                GarantirTextura(nucleo.LarguraQuadro, nucleo.AlturaQuadro, nucleo.Formato, gpu: true);
+                if (_numeroQuadroOpenGl != hw.NumeroQuadroOpenGl)
                 {
-                    _quadroDessaturado = new byte[quadro.Length];
+                    OpenGl!.CopiarPara(_renderer, _texQuadro, nucleo.LarguraQuadro, nucleo.AlturaQuadro);
+                    _numeroQuadroOpenGl = hw.NumeroQuadroOpenGl;
                 }
-                Dessaturacao.Aplicar(quadro, _quadroDessaturado, nucleo.Formato);
-                quadro = _quadroDessaturado.AsSpan(0, quadro.Length);
             }
-            fixed (byte* p = quadro)
+            else
             {
-                SDL_UpdateTexture(_texQuadro, null, (nint)p, nucleo.LarguraQuadro * nucleo.BytesPorPixel);
+                GarantirTextura(nucleo.LarguraQuadro, nucleo.AlturaQuadro, nucleo.Formato, gpu: false);
+                SubirPixels(nucleo);
             }
             nucleo.QuadroNovo = false;
             _preparar = true;
@@ -214,9 +229,27 @@ internal sealed unsafe class VideoSdl : IDisposable
         {
             SDL_RenderClear(_renderer);
         }
-        DesenharAbertura(); // ADR-020: a abertura fica por cima do jogo e embaixo do HUD
+        DesenharAbertura();
         Sobreposicao?.Desenhar(_renderer, w, h, _filtro.Jogo, destino);
         SDL_RenderPresent(_renderer);
+    }
+
+    private void SubirPixels(IQuadroNucleo nucleo)
+    {
+        var quadro = nucleo.Quadro;
+        if (Dessaturado)
+        {
+            if (_quadroDessaturado.Length < quadro.Length)
+            {
+                _quadroDessaturado = new byte[quadro.Length];
+            }
+            Dessaturacao.Aplicar(quadro, _quadroDessaturado, nucleo.Formato);
+            quadro = _quadroDessaturado.AsSpan(0, quadro.Length);
+        }
+        fixed (byte* p = quadro)
+        {
+            SDL_UpdateTexture(_texQuadro, null, (nint)p, nucleo.LarguraQuadro * nucleo.BytesPorPixel);
+        }
     }
 
     /// <summary>Área e filtro: recalcula o destino e roda o passo caro do filtro só se o quadro ou a área mudaram.</summary>
@@ -343,9 +376,9 @@ internal sealed unsafe class VideoSdl : IDisposable
         }
     }
 
-    private void GarantirTextura(int w, int h, FormatoPixel formato)
+    private void GarantirTextura(int w, int h, FormatoPixel formato, bool gpu)
     {
-        if (_texQuadro != null && w == _wQuadro && h == _hQuadro && formato == _formato)
+        if (_texQuadro != null && w == _wQuadro && h == _hQuadro && formato == _formato && gpu == _gpu)
         {
             return;
         }
@@ -359,11 +392,17 @@ internal sealed unsafe class VideoSdl : IDisposable
             FormatoPixel.Rgb565 => SDL_PixelFormat.SDL_PIXELFORMAT_RGB565,
             _ => SDL_PixelFormat.SDL_PIXELFORMAT_XRGB1555,
         };
-        _texQuadro = SDL_CreateTexture(_renderer, fmt, SDL_TextureAccess.SDL_TEXTUREACCESS_STREAMING, w, h);
+        _gpu = gpu;
+        _numeroQuadroOpenGl = 0;
+        _texQuadro = gpu
+            ? SDL_CreateTexture(_renderer, SDL_PixelFormat.SDL_PIXELFORMAT_ARGB8888, SDL_TextureAccess.SDL_TEXTUREACCESS_TARGET, w, h)
+            : SDL_CreateTexture(_renderer, fmt, SDL_TextureAccess.SDL_TEXTUREACCESS_STREAMING, w, h);
         if (_texQuadro == null)
         {
             throw new FalhaMidiaException("SDL_CreateTexture: " + SDL_GetError());
         }
+        OpenGl?.LimitarMipmaps(_texQuadro);
+        SDL_SetTextureBlendMode(_texQuadro, SDL_BlendMode.SDL_BLENDMODE_NONE);
         SDL_SetTextureScaleMode(_texQuadro, SDL_ScaleMode.SDL_SCALEMODE_NEAREST);
         _wQuadro = w;
         _hQuadro = h;
@@ -477,6 +516,18 @@ internal sealed unsafe class VideoSdl : IDisposable
         JanelaDwm.Cloak(Hwnd, esconder: false);
     }
 
+    public void Mostrar()
+    {
+        if (Escondida)
+        {
+            if (!SDL_ShowWindow(_janela))
+            {
+                throw new FalhaMidiaException("SDL_ShowWindow: " + SDL_GetError());
+            }
+            Escondida = false;
+        }
+    }
+
     public void Dispose()
     {
         SoltarAbertura();
@@ -487,6 +538,7 @@ internal sealed unsafe class VideoSdl : IDisposable
         {
             SDL_DestroyTexture(_texQuadro);
         }
+        OpenGl?.Dispose();
         SDL_DestroyRenderer(_renderer);
         SDL_DestroyWindow(_janela);
         _libra?.Dispose();
