@@ -14,12 +14,15 @@ public static class GravacaoAtomica
         var pasta = Path.GetDirectoryName(Path.GetFullPath(caminho))!;
         Directory.CreateDirectory(pasta);
         var tmp = caminho + ".tmp";
-        using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
-        {
-            f.Write(dados);
-            f.Flush(flushToDisk: true);
-        }
+        Preparar(tmp, dados);
         File.Move(tmp, caminho, overwrite: true);
+    }
+
+    internal static void Preparar(string temporario, ReadOnlySpan<byte> dados)
+    {
+        using var arquivo = new FileStream(temporario, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough);
+        arquivo.Write(dados);
+        arquivo.Flush(flushToDisk: true);
     }
 
     /// <summary>Disco cheio (<c>ERROR_DISK_FULL</c> ou <c>ERROR_HANDLE_DISK_FULL</c> no Windows).</summary>

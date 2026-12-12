@@ -37,7 +37,7 @@ internal enum Indicador
 /// <param name="Miniatura">Aviso (T-201): o PNG do slot salvo ou carregado (o quadro cru), no lugar do ícone; nulo = o ícone.</param>
 internal readonly record struct EstadoHud(Indicador Indicador, int Segundos, int BarraPx, int AlturaSaida,
     string? Texto = null, IconeAviso Icone = default, IReadOnlyList<Arkyn.Core.Contrato.Ponte.Entrada>? Combo = null, int MarcaPx = -1,
-    string? Miniatura = null)
+    string? Miniatura = null, double DuracaoBarra = 30)
 {
     /// <summary>A pílula foi desenhada para uma tela de 1080 px de altura (o protótipo).</summary>
     public const double AlturaProjeto = 1080;
@@ -81,7 +81,7 @@ internal readonly record struct EstadoHud(Indicador Indicador, int Segundos, int
                 ? (int)Math.Round(Math.Clamp(m, 0, resta) / segundosAlvo * barraTotal)
                 : -1;
             // Folga de 1 ms (bem menos que uma captura, 1/60 s) para a soma em ponto flutuante de 17 s não virar "18 s".
-            return new EstadoHud(Indicador.Voltando, (int)Math.Ceiling(resta - 1e-3), (int)Math.Round(fracao * barraTotal), alturaSaida, MarcaPx: marca);
+            return new EstadoHud(Indicador.Voltando, (int)Math.Ceiling(resta - 1e-3), (int)Math.Round(fracao * barraTotal), alturaSaida, MarcaPx: marca, DuracaoBarra: segundosAlvo);
         }
         if (aviso is { } d)
         {

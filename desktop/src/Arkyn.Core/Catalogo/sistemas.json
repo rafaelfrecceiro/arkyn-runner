@@ -369,6 +369,189 @@
       ]
     },
     {
+      "id": "arcade",
+      "nome": "Arcade",
+      "sigla": "ARC",
+      "cor": "sis-arcade",
+      "grupo": "retro",
+      "extensoes": [
+        ".zip"
+      ],
+      "nucleo": {
+        "id": "fbneo",
+        "nome": "FinalBurn Neo",
+        "versao": "v1.0.0.03 261210 GIT5547052",
+        "licenca": "não comercial",
+        "fonte": "https://github.com/libretro/FBNeo/tree/5547052b209b5a5291aa087b5ab4f36c3904b78e",
+        "arquivo": "fbneo_libretro.dll",
+        "url": "nucleos/fbneo-1.0.0.03-261210-git5547052-03f174da.zip",
+        "sha256": "10102469844f8d1b3abf9bbb65322fd442a517474e1734ff1ab99135b1b9251d",
+        "opcoes": {},
+        "salvos": [{ "padrao": "fbneo/*.fs", "nome": "eeprom.fs" }]
+      },
+      "bios": [
+          {"arquivo": "fbneo/bubsys.zip", "md5": ["205befdf51f56bba8fb434eda70a5918"], "obrigatoria": false},
+          {"arquivo": "fbneo/decocass.zip", "md5": ["42df26082439b16e48fa90232f5c76cc"], "obrigatoria": false},
+          {"arquivo": "fbneo/isgsm.zip", "md5": ["0c0cd503174230f3f2f7e02c37923147"], "obrigatoria": false},
+          {"arquivo": "fbneo/neogeo.zip", "md5": ["13b9dcfa4f652243a763461176eebc53"], "obrigatoria": false},
+          {"arquivo": "fbneo/pgm.zip", "md5": ["4e55feadcc4b0948a78c359b7a1a6371"], "obrigatoria": false},
+          {"arquivo": "fbneo/skns.zip", "md5": ["9b64f758ebac82c5d251fb3e98aa19ee"], "obrigatoria": false}
+      ],
+      "recursos": {
+        "rewind": false,
+        "velocidades": [
+          1
+        ],
+        "slots": 10
+      },
+      "entrada": {
+        "analogico": false
+      },
+      "imagem": {
+        "padrao": {
+          "proporcao": "nucleo",
+          "escalaInteira": false,
+          "filtro": "nitido"
+        },
+        "sugerido": "crt"
+      },
+      "screenscraperId": 0,
+      "thumbnailsNome": "FBNeo - Arcade Games",
+      "dats": []
+    },
+    {
+      "id": "mame",
+      "nome": "MAME",
+      "sigla": "MAME",
+      "cor": "sis-mame",
+      "grupo": "retro",
+      "extensoes": [
+        ".zip"
+      ],
+      "nucleo": {
+        "id": "mame",
+        "nome": "MAME",
+        "versao": "0.289 (cbcc8281)",
+        "licenca": "GPL-2.0-or-later",
+        "fonte": "https://github.com/libretro/mame/tree/cbcc82810e126c0fdb6fbae4ecef66bf71ff3dde",
+        "arquivo": "mame_libretro.dll",
+        "url": "nucleos/mame-0.289-cbcc8281-3e0df3a3.zip",
+        "sha256": "1aaecd2e927935de4c926d2d5c10a97343af21c52aff2fba26e59d4eb2f326e4",
+        "opcoes": {
+          "mame_thread_mode": "disabled",
+          "mame_rotation_mode": "internal",
+          "mame_read_config": "disabled",
+          "mame_auto_save": "disabled"
+        },
+        "salvos": [
+          { "padrao": "mame/cfg/*.cfg", "nome": "mame.cfg" },
+          { "padrao": "mame/nvram/*/nvram", "nome": "mame.nvram" },
+          { "padrao": "mame/nvram/*/eeprom", "nome": "mame.eep" }
+        ]
+      },
+      "bios": [
+          {"arquivo": "mame/bios/3dobios.zip", "md5": ["09113294cbbdeb0b468247077b220860"], "obrigatoria": false},
+          {"arquivo": "mame/bios/airlbios.zip", "md5": ["a07821bc623da153500e442f3d5359db"], "obrigatoria": false},
+          {"arquivo": "mame/bios/aleck64.zip", "md5": ["264f61477fe185421fa211646206d871"], "obrigatoria": false},
+          {"arquivo": "mame/bios/alg3do.zip", "md5": ["4ccca3791ddfbf0c0de477ccf087b149"], "obrigatoria": false},
+          {"arquivo": "mame/bios/alg_bios.zip", "md5": ["be65f091ef8397933b363c24a0028ea1"], "obrigatoria": false},
+          {"arquivo": "mame/bios/allied.zip", "md5": ["5518a58cd1829999adef65a1aa1593ed"], "obrigatoria": false},
+          {"arquivo": "mame/bios/ar_bios.zip", "md5": ["d23d83badd41688acc2fd2492039b836"], "obrigatoria": false},
+          {"arquivo": "mame/bios/aristmk5.zip", "md5": ["bb7feae62cdc9ab04971c35fc9cd8e34"], "obrigatoria": false},
+          {"arquivo": "mame/bios/aristmk7.zip", "md5": ["38053f9fc60cf81bfb17cb40df7d1c9c"], "obrigatoria": false},
+          {"arquivo": "mame/bios/atarisy1.zip", "md5": ["57e09cbc0366d3268f23c0a4e528d7fb"], "obrigatoria": false},
+          {"arquivo": "mame/bios/awbios.zip", "md5": ["07257b4213a8cb1e850b095ae826df76"], "obrigatoria": false},
+          {"arquivo": "mame/bios/bubsys.zip", "md5": ["205befdf51f56bba8fb434eda70a5918"], "obrigatoria": false},
+          {"arquivo": "mame/bios/cdibios.zip", "md5": ["250c8fe257ca8784aa0efd247e291345"], "obrigatoria": false},
+          {"arquivo": "mame/bios/cedmag.zip", "md5": ["3cfd80825ebd84c19311dd39531c0a6c"], "obrigatoria": false},
+          {"arquivo": "mame/bios/chihiro.zip", "md5": ["a48da2cf6d7334a94b2d48d6e74e9f25"], "obrigatoria": false},
+          {"arquivo": "mame/bios/coh1000a.zip", "md5": ["49948ab2062bcb1e00a89c8e993f028f"], "obrigatoria": false},
+          {"arquivo": "mame/bios/coh1000c.zip", "md5": ["1cac5baaadaa92a41d91f161c41a0f9c"], "obrigatoria": false},
+          {"arquivo": "mame/bios/coh1000t.zip", "md5": ["c55e8d201c0231787a40e8d3d281bdb2"], "obrigatoria": false},
+          {"arquivo": "mame/bios/coh1000w.zip", "md5": ["e9ec8cd089c06c546139db5fc4edf19b"], "obrigatoria": false},
+          {"arquivo": "mame/bios/coh1001l.zip", "md5": ["1e96e7e61636a3226e44cc73855b22c6"], "obrigatoria": false},
+          {"arquivo": "mame/bios/coh1002e.zip", "md5": ["3f7490ca7018ca69eb564443460c48d7"], "obrigatoria": false},
+          {"arquivo": "mame/bios/coh1002m.zip", "md5": ["466f2390645ad52c97b1629ada5622af"], "obrigatoria": false},
+          {"arquivo": "mame/bios/coh1002t.zip", "md5": ["9a66669c0d1dd4292d0c2e7ac7b22344"], "obrigatoria": false},
+          {"arquivo": "mame/bios/coh1002v.zip", "md5": ["5fb6b7024a5e29c70694da2c3c7e2533"], "obrigatoria": false},
+          {"arquivo": "mame/bios/coh3002c.zip", "md5": ["240902d11996efc32f686b7c10612322"], "obrigatoria": false},
+          {"arquivo": "mame/bios/coh3002t.zip", "md5": ["915face5d3a0bf3e8e207b53c265b5cb"], "obrigatoria": false},
+          {"arquivo": "mame/bios/crysbios.zip", "md5": ["3d710ca48c58915c1c16f988dd03d6ac"], "obrigatoria": false},
+          {"arquivo": "mame/bios/cubo.zip", "md5": ["75fec7a5816e44f1ccab54cfb60f558c"], "obrigatoria": false},
+          {"arquivo": "mame/bios/decocass.zip", "md5": ["015f5e6a17095ea0ab912d6ee57c5f2d"], "obrigatoria": false},
+          {"arquivo": "mame/bios/f355bios.zip", "md5": ["b2c66c16182fccec8bad45d713a5d85c"], "obrigatoria": false},
+          {"arquivo": "mame/bios/f355dlx.zip", "md5": ["92476581517b5b0f7a44b9a37a119700"], "obrigatoria": false},
+          {"arquivo": "mame/bios/galgames.zip", "md5": ["8a0e24f6c00e1b1d626c8c6e53949c6f"], "obrigatoria": false},
+          {"arquivo": "mame/bios/gp_110.zip", "md5": ["34a10b77f4e343dd27fcb870ccbcd712"], "obrigatoria": false},
+          {"arquivo": "mame/bios/gq863.zip", "md5": ["d33ef95db5a2c12fe34253703329b6e3"], "obrigatoria": false},
+          {"arquivo": "mame/bios/gts1.zip", "md5": ["f2695973caac8c50a8b1adeaf43d3898"], "obrigatoria": false},
+          {"arquivo": "mame/bios/hikaru.zip", "md5": ["bf64e7b384cbfb4ca442c94a234f4a51"], "obrigatoria": false},
+          {"arquivo": "mame/bios/hng64.zip", "md5": ["ec36088447349daa46957ac569e4142e"], "obrigatoria": false},
+          {"arquivo": "mame/bios/hod2bios.zip", "md5": ["7a0f9510ae17da86faf9457c7b9f88d6"], "obrigatoria": false},
+          {"arquivo": "mame/bios/isgsm.zip", "md5": ["0c0cd503174230f3f2f7e02c37923147"], "obrigatoria": false},
+          {"arquivo": "mame/bios/iteagle.zip", "md5": ["06fab0ee861c8abe19fc70c59c10c996"], "obrigatoria": false},
+          {"arquivo": "mame/bios/konamigv.zip", "md5": ["7d4e1dd24e7fdf589576db276061db90"], "obrigatoria": false},
+          {"arquivo": "mame/bios/konamigx.zip", "md5": ["b62f807c435ed445e82d31588d7acf3e"], "obrigatoria": false},
+          {"arquivo": "mame/bios/konendev.zip", "md5": ["10a976b796e02a59467e34d82df265d8"], "obrigatoria": false},
+          {"arquivo": "mame/bios/kpython.zip", "md5": ["d6975c90cb68449cc14799116540b31f"], "obrigatoria": false},
+          {"arquivo": "mame/bios/kpython2.zip", "md5": ["58606f916286593f28f1ab8bbd2efb33"], "obrigatoria": false},
+          {"arquivo": "mame/bios/kviper.zip", "md5": ["e7b024472fc59379911a36ce458942ae"], "obrigatoria": false},
+          {"arquivo": "mame/bios/lindbios.zip", "md5": ["fc3b4accaf90f65a9047b6ed78b14afa"], "obrigatoria": false},
+          {"arquivo": "mame/bios/macsbios.zip", "md5": ["508a6534033922079f1865e15b59c4c5"], "obrigatoria": false},
+          {"arquivo": "mame/bios/maxaflex.zip", "md5": ["b925a45242011bd56ed4196e90eb954b"], "obrigatoria": false},
+          {"arquivo": "mame/bios/megaplay.zip", "md5": ["fdc7eb36ce182fbfa8a119d8281a5b4b"], "obrigatoria": false},
+          {"arquivo": "mame/bios/megatech.zip", "md5": ["d2a1b2c9bc76ea9184f0be12bfb316bc"], "obrigatoria": false},
+          {"arquivo": "mame/bios/miuchiz.zip", "md5": ["7dc23deff649698da525a5ae330fe2c2"], "obrigatoria": false},
+          {"arquivo": "mame/bios/naomi.zip", "md5": ["5bba40129ccdaa06442fd13987b0a9ff"], "obrigatoria": false},
+          {"arquivo": "mame/bios/naomi2.zip", "md5": ["de850b827da0007c13f9695f82450664"], "obrigatoria": false},
+          {"arquivo": "mame/bios/naomigd.zip", "md5": ["4fdad5b1f95f27a991329084cae576ee"], "obrigatoria": false},
+          {"arquivo": "mame/bios/neogeo.zip", "md5": ["fd61c91623e8a3dcda73ad27c65f5473"], "obrigatoria": false},
+          {"arquivo": "mame/bios/nichidvd.zip", "md5": ["c3e1769994f440255ed60113edf10248"], "obrigatoria": false},
+          {"arquivo": "mame/bios/nss.zip", "md5": ["7e83c3bfd5e6ca5a9cea54ffeeabf6b9"], "obrigatoria": false},
+          {"arquivo": "mame/bios/pgm.zip", "md5": ["8602c32c05ccd490d1a106148408429c"], "obrigatoria": false},
+          {"arquivo": "mame/bios/playch10.zip", "md5": ["9da4b983b37c8320c48816b610d6800e"], "obrigatoria": false},
+          {"arquivo": "mame/bios/pumpitup.zip", "md5": ["9c24a80222a1c6b2424bcc8124ed33ad"], "obrigatoria": false},
+          {"arquivo": "mame/bios/recel.zip", "md5": ["be87c9857b727a4d900533767c1e0796"], "obrigatoria": false},
+          {"arquivo": "mame/bios/sammymdl.zip", "md5": ["884439b7ead2fb710e9ebaeb695ee5ee"], "obrigatoria": false},
+          {"arquivo": "mame/bios/segasp.zip", "md5": ["04cc4ea48dc4576b8a35f46938f0e57f"], "obrigatoria": false},
+          {"arquivo": "mame/bios/sfcbox.zip", "md5": ["0be8362b04768f58c0bc8e101422b8d7"], "obrigatoria": false},
+          {"arquivo": "mame/bios/shtzone.zip", "md5": ["65493282b697ab030112b31e5ec09cb2"], "obrigatoria": false},
+          {"arquivo": "mame/bios/skns.zip", "md5": ["57c5ecf4d9b82d2b9e8358c9ae011a02"], "obrigatoria": false},
+          {"arquivo": "mame/bios/slvrball.zip", "md5": ["7e6bb789d923b075613f287fe8189a19"], "obrigatoria": false},
+          {"arquivo": "mame/bios/stvbios.zip", "md5": ["b9c435bd1e4c34187d7b3ad26e50ae06"], "obrigatoria": false},
+          {"arquivo": "mame/bios/su2000.zip", "md5": ["f99067e58c76f2ecb1936c9b2fb2eaae"], "obrigatoria": false},
+          {"arquivo": "mame/bios/sys246.zip", "md5": ["754181e2944cdbc8830ea9ab3f37da14"], "obrigatoria": false},
+          {"arquivo": "mame/bios/sys256.zip", "md5": ["da8e48cf440aae0995536248b5cf58cc"], "obrigatoria": false},
+          {"arquivo": "mame/bios/sys573.zip", "md5": ["6dfdc190367f1b1b3f243bc45de4b6ec"], "obrigatoria": false},
+          {"arquivo": "mame/bios/systemy2.zip", "md5": ["583c0495870791db39053c09fa7d9438"], "obrigatoria": false},
+          {"arquivo": "mame/bios/taitotz.zip", "md5": ["05f38e012a82438c84025b5076fd1377"], "obrigatoria": false},
+          {"arquivo": "mame/bios/tourvis.zip", "md5": ["641dd43bdecabadc2d96c2fb78ec794c"], "obrigatoria": false},
+          {"arquivo": "mame/bios/triforce.zip", "md5": ["b389124801eab3e2e15f34123ea18265"], "obrigatoria": false},
+          {"arquivo": "mame/bios/v4bios.zip", "md5": ["a6ae36789773c3135d4a8dde99d00df5"], "obrigatoria": false}
+      ],
+      "recursos": {
+        "rewind": false,
+        "velocidades": [
+          1
+        ],
+        "slots": 10
+      },
+      "entrada": {
+        "analogico": false
+      },
+      "imagem": {
+        "padrao": {
+          "proporcao": "nucleo",
+          "escalaInteira": false,
+          "filtro": "nitido"
+        },
+        "sugerido": "crt"
+      },
+      "screenscraperId": 0,
+      "thumbnailsNome": "MAME",
+      "dats": []
+    },
+    {
       "id": "a2600",
       "nome": "Atari 2600",
       "sigla": "2600",

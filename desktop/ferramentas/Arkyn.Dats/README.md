@@ -30,6 +30,21 @@ dotnet run --project ferramentas/Arkyn.Dats
 2. `dotnet run --project ferramentas/Arkyn.Dats -- --aceitar-hashes` grava no `dats.json` os SHA-256 do que baixou.
 3. Atualize a tabela acima e rode os testes.
 
+## Gerar um índice de teste com Arcade e MAME
+
+Passe o DAT XML `FinalBurn Neo (ClrMame Pro XML, Arcade only).dat` da revisão do FBNeo e o `mame0289.xml` do [pacote oficial do MAME 0.289](https://github.com/mamedev/mame/releases/tag/mame0289). Use `--saida` para medir o índice contra o arquivo embutido.
+
+- FBNeo: `libretro/FBNeo@5547052b209b5a5291aa087b5ab4f36c3904b78e`, SHA-256 do DAT `e0e3438ddb50ebc4bd665474545ba00dacc3ee6fac842e8ce4c44e9f27d9ddf7`.
+- MAME: `mame0289lx.zip`, SHA-256 do XML extraído `340f4e9362ec1b5f208de43a6330dd3551dfa63b3d67bf198e540380b03fbeeb`.
+
+Para regenerar o índice embutido, retire `--saida`. Os dois arquivos são exigidos e conferidos pelo SHA-256.
+
+```powershell
+dotnet run --project ferramentas/Arkyn.Dats -- --fbneo-dat FBNeo.dat --mame-listxml mame0289.xml --saida identificacao-arcade.db
+```
+
+Cada base conserva o namespace dos seus sets, com nome, descrição, ano, fabricante, parentesco, orientação e suporte a save state quando a fonte informa esses dados. Os CRCs das ROMs com dump ficam em uma lista binária por set. O nome em `romof` pode identificar o set pai ou uma BIOS.
+
 ## O que entra no índice
 
 - **Cartuchos (No-Intro):** `crc32 + tamanho` de cada rom → nome do DAT e região. O CRC é o do conteúdo **sem cabeçalho**: no NES vale a rom `.unh` do DAT e a `.nes` (com os 16 bytes do iNES) é ignorada (`ignorarExtensoes`); no SNES o DAT já é sem o cabeçalho de copiadora.

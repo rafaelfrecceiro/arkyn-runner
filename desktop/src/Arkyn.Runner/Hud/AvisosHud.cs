@@ -8,7 +8,7 @@ namespace Arkyn.Runner.Hud;
 /// O ícone da pílula de aviso (§6.4 "pílulas de aviso"). (T-102) O triângulo do problema tem duas cores: <see cref="Falha"/>
 /// (o que o jogador pediu não foi feito: em <c>erro</c>, 3 s) e <see cref="Alerta"/> (nada se perdeu: em <c>alerta</c>, 1,5 s).
 /// </summary>
-internal enum IconeAviso { Salvo, Carregado, Slot, Captura, Reiniciado, Falha, Alerta }
+internal enum IconeAviso { Salvo, Carregado, Slot, Captura, Reiniciado, Falha, Alerta, Conquista }
 
 /// <summary>Um aviso na tela: o texto e o ícone.</summary>
 /// <param name="Desfazer">
@@ -47,7 +47,7 @@ internal sealed class AvisosHud
     public const double DuracaoDesfazerS = 8;
 
     /// <summary>Quanto tempo a pílula com esse ícone fica na tela.</summary>
-    public static double Duracao(IconeAviso icone) => icone == IconeAviso.Falha ? DuracaoFalhaS : DuracaoS;
+    public static double Duracao(IconeAviso icone) => icone is IconeAviso.Falha or IconeAviso.Conquista ? DuracaoFalhaS : DuracaoS;
 
     /// <summary>Quanto tempo o aviso fica na tela.</summary>
     public static double Duracao(Aviso a) => a.Desfazer ? DuracaoDesfazerS : Duracao(a.Icone);

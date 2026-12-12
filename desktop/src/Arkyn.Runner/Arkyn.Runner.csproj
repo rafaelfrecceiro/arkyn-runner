@@ -54,6 +54,10 @@
   -->
   <ItemGroup>
     <None Include="Filtros\**\*" Link="filtros\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\ferramentas\Arkyn.Conquistas\saida\x64\rcheevos.dll;..\..\ferramentas\Arkyn.Conquistas\saida\x64\LICENSE-rcheevos.txt"
+             Condition="Exists('..\..\ferramentas\Arkyn.Conquistas\saida\x64\rcheevos.dll')"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Molduras\**\*.png;Molduras\**\*.json" Link="molduras\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!--

@@ -98,7 +98,7 @@ public static partial class ValidadorCatalogo
 
         foreach (var b in s.Bios)
         {
-            if (!ArquivoBios().IsMatch(b.Arquivo)) { p.Add($"bios \"{b.Arquivo}\": nome de arquivo inválido."); }
+            if (!CaminhoBiosValido(s.Id, b.Arquivo)) { p.Add($"bios \"{b.Arquivo}\": nome de arquivo inválido."); }
             if (b.Md5.Count == 0) { p.Add($"bios {b.Arquivo}: sem MD5 aceito (RN-06)."); }
             foreach (var md5 in b.Md5.Where(m => !Md5().IsMatch(m)))
             {
@@ -127,9 +127,10 @@ public static partial class ValidadorCatalogo
             p.Add($"entrada.dispositivo \"{dispositivo}\" deveria ser um nome de 1 a 40 caracteres, sem espaço nas pontas.");
         }
 
-        if (s.ScreenscraperId <= 0) { p.Add("screenscraperId deveria ser positivo."); }
+        var arcade = s.Id is SistemaId.Arcade or SistemaId.Mame;
+        if (s.ScreenscraperId < (arcade ? 0 : 1)) { p.Add("screenscraperId inválido."); }
         if (string.IsNullOrWhiteSpace(s.ThumbnailsNome)) { p.Add("thumbnailsNome vazio."); }
-        if (s.Dats.Count == 0 || s.Dats.Any(string.IsNullOrWhiteSpace)) { p.Add("dats vazio."); }
+        if ((!arcade && s.Dats.Count == 0) || s.Dats.Any(string.IsNullOrWhiteSpace)) { p.Add("dats vazio."); }
     }
 
     /// <summary>
@@ -170,6 +171,18 @@ public static partial class ValidadorCatalogo
         }
     }
 
+    private static bool CaminhoBiosValido(SistemaId sistema, string arquivo)
+    {
+        var prefixo = sistema switch
+        {
+            SistemaId.Arcade => "fbneo/",
+            SistemaId.Mame => "mame/bios/",
+            _ => "",
+        };
+        return arquivo.StartsWith(prefixo, StringComparison.Ordinal)
+            && ArquivoBios().IsMatch(arquivo[prefixo.Length..]);
+    }
+
     /// <summary>(v21, §6.3) <c>nucleo.salvos</c>: padrão com um <c>*</c> e extensão; nome estável que não colide com os saves do Arkyn.</summary>
     private static void ValidarSalvos(NucleoCatalogo n, List<string> p)
     {
@@ -183,9 +196,9 @@ public static partial class ValidadorCatalogo
         }
         foreach (var salvo in salvos)
         {
-            if (!PadraoSalvo().IsMatch(salvo.Padrao))
+            if (!PadraoSalvoValido(salvo.Padrao))
             {
-                p.Add($"nucleo.salvos: padrao \"{salvo.Padrao}\" deveria ser *.<extensão>.");
+                p.Add($"nucleo.salvos: padrao \"{salvo.Padrao}\" deveria ter uma única estrela no lugar do nome da ROM.");
             }
             if (!NomeSalvo().IsMatch(salvo.Nome) || salvo.Nome.StartsWith("auto.", StringComparison.OrdinalIgnoreCase)
                 || salvo.Nome.StartsWith("slot-", StringComparison.OrdinalIgnoreCase) || salvo.Nome.EndsWith(".srm", StringComparison.OrdinalIgnoreCase))
@@ -221,6 +234,9 @@ public static partial class ValidadorCatalogo
         // RN-01: o grupo decide o que o sistema oferece.
         switch (s.Grupo)
         {
+            case GrupoSistema.Retro when s.Id is SistemaId.Arcade or SistemaId.Mame:
+                // ADR-026: as velocidades e o rewind são negociados com os recursos do driver.
+                break;
             case GrupoSistema.Retro:
                 if (!r.Rewind) { p.Add("grupo retro precisa de rewind (RN-01)."); }
                 if (!v.SequenceEqual(VelocidadesSuportadas)) { p.Add("grupo retro precisa de 1x a 12x completos (RN-01)."); }
@@ -256,7 +272,9 @@ public static partial class ValidadorCatalogo
     [GeneratedRegex(@"^[a-z0-9_]{1,64}$")]
     private static partial Regex OpcaoNucleo();
 
-    [GeneratedRegex(@"^\*\.[a-z0-9]{1,5}$")]
+    public static bool PadraoSalvoValido(string padrao) => PadraoSalvo().IsMatch(padrao);
+
+    [GeneratedRegex(@"^(?:[a-z0-9_-]+/)*(?:\*\.[a-z0-9]{1,5}|\*/[a-z0-9_-]+)$")]
     private static partial Regex PadraoSalvo();
 
     [GeneratedRegex(@"^[a-z0-9_-]{1,32}\.[a-z0-9]{1,5}$")]

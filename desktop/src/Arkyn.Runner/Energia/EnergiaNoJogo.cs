@@ -77,7 +77,7 @@ internal sealed class EnergiaNoJogo : IDisposable
             return false;
         }
         return auto is null || (auto.Wait(TimeSpan.FromSeconds(1)) && auto.Result is null);
-    });
+    }, comJanela: !string.Equals(Environment.GetEnvironmentVariable("SDL_VIDEO_DRIVER"), "offscreen", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Um aviso do Windows (na thread do laço, pela janela; nos testes, direto).</summary>
     internal void Tratar(EventoEnergia evento)

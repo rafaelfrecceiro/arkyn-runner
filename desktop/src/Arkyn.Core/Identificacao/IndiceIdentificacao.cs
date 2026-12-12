@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -41,6 +42,7 @@ public sealed class IndiceIdentificacao : IDisposable
 
     /// <summary>Versão do esquema; a ferramenta grava em <c>meta.esquema</c>. (T-110) 2: metadados no <c>jogo</c>.</summary>
     public const int Esquema = 2;
+    public const string EsquemaArcade = "2";
 
     /// <summary>(T-110) Chave do <c>meta</c> com os rótulos de gênero fora do mapa (JSON: rótulo → entradas).</summary>
     public const string MetaGenerosDesconhecidos = "generos_desconhecidos";
@@ -55,6 +57,7 @@ public sealed class IndiceIdentificacao : IDisposable
     private const int SqliteDeserializeReadOnly = 4;
 
     private readonly SqliteConnection _conexao;
+    private readonly bool _temArcade;
     private readonly Lock _trava = new();
 
     private IndiceIdentificacao(SqliteConnection conexao)
@@ -67,6 +70,7 @@ public sealed class IndiceIdentificacao : IDisposable
             conexao.Dispose();
             throw new InvalidDataException($"identificacao.db com esquema {esquema ?? "?"}; o Core espera {Esquema}.");
         }
+        _temArcade = Meta("sets_arcade") == EsquemaArcade;
     }
 
     /// <summary>Commit do libretro-database de onde os DATs vieram.</summary>
@@ -211,6 +215,68 @@ public sealed class IndiceIdentificacao : IDisposable
                 generos.Add(r.GetString(0));
             }
             return generos;
+        }
+    }
+
+    /// <summary>Metadados da base indicada, pelo nome exato do set sem a extensão do ZIP.</summary>
+    public SetArcade? PorSetArcade(BaseArcade baseArcade, string nome) =>
+        LerSetArcade(baseArcade, nome) is { Tipo: TipoSetArcade.Jogo } jogo ? jogo : null;
+
+    /// <summary>O driver MAME pode desabilitar slots, auto-save e rewind para um jogo específico.</summary>
+    public Recursos? RecursosMame(string nome, Recursos padrao) =>
+        PorSetArcade(BaseArcade.Mame, nome)?.SalvaEstado == false
+            ? padrao with { Slots = 0, Rewind = false }
+            : null;
+
+    /// <summary>Segue romof pelo set pai até a BIOS. Dependências que são jogos ficam com o núcleo.</summary>
+    public SetArcade? BiosDoSet(BaseArcade baseArcade, string nome)
+    {
+        var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { nome };
+        var dependente = PorSetArcade(baseArcade, nome);
+        while (dependente?.RomOf is { } romof && vistos.Add(romof))
+        {
+            dependente = LerSetArcade(baseArcade, romof);
+            if (dependente is { Tipo: TipoSetArcade.Bios })
+            {
+                return dependente;
+            }
+        }
+        return null;
+    }
+
+    internal SetArcade? LerSetArcade(BaseArcade baseArcade, string nome)
+    {
+        if (!_temArcade)
+        {
+            return null;
+        }
+
+        lock (_trava)
+        {
+            using var cmd = _conexao.CreateCommand();
+            cmd.CommandText = """
+                SELECT nome, descricao, ano, fabricante, cloneof, romof, rotacao, vertical, salva_estado, crcs, tipo
+                FROM set_arcade WHERE base = $base AND nome = $nome
+                """;
+            cmd.Parameters.AddWithValue("$base", (int)baseArcade);
+            cmd.Parameters.AddWithValue("$nome", nome);
+            using var r = cmd.ExecuteReader();
+            if (!r.Read())
+            {
+                return null;
+            }
+
+            var bytes = r.GetFieldValue<byte[]>(9);
+            var crcs = new uint[bytes.Length / sizeof(uint)];
+            for (var i = 0; i < crcs.Length; i++)
+            {
+                crcs[i] = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(i * sizeof(uint)));
+            }
+            return new SetArcade(baseArcade, r.GetString(0), r.GetString(1), TextoOpcional(2), TextoOpcional(3),
+                TextoOpcional(4), TextoOpcional(5), r.IsDBNull(6) ? null : r.GetInt32(6),
+                r.IsDBNull(7) ? null : r.GetBoolean(7), r.IsDBNull(8) ? null : r.GetBoolean(8), crcs, (TipoSetArcade)r.GetInt32(10));
+
+            string? TextoOpcional(int coluna) => r.IsDBNull(coluna) ? null : r.GetString(coluna);
         }
     }
 

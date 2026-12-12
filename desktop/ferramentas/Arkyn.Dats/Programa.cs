@@ -16,8 +16,11 @@ using Arkyn.Dats;
 var desktop = AcharDesktop();
 var pastaFerramenta = Path.Combine(desktop, "ferramentas", "Arkyn.Dats");
 var caminhoManifesto = Path.Combine(pastaFerramenta, "dats.json");
-var saida = Argumento("--saida") ?? Path.Combine(desktop, "src", "Arkyn.Core", "Identificacao", "identificacao.db");
+var embutido = Path.Combine(desktop, "src", "Arkyn.Core", "Identificacao", "identificacao.db");
+var saida = Argumento("--saida") ?? embutido;
 var aceitarHashes = args.Contains("--aceitar-hashes");
+var fbneo = Argumento("--fbneo-dat");
+var mame = Argumento("--mame-listxml");
 
 var manifesto = JsonSerializer.Deserialize<Manifesto>(File.ReadAllText(caminhoManifesto), JsonPonte.Opcoes)
     ?? throw new InvalidDataException("dats.json vazio.");
@@ -31,6 +34,11 @@ var catalogo = LeitorCatalogo.Embutido;
 if (!catalogo.Valido)
 {
     throw new InvalidDataException("sistemas.json inválido:\n" + string.Join("\n", catalogo.Problemas));
+}
+if (saida.Equals(embutido, StringComparison.OrdinalIgnoreCase) && catalogo.Catalogo.Sistema(SistemaId.Arcade) is not null)
+{
+    ConferirArcade(fbneo, "--fbneo-dat", "e0e3438ddb50ebc4bd665474545ba00dacc3ee6fac842e8ce4c44e9f27d9ddf7");
+    ConferirArcade(mame, "--mame-listxml", "340f4e9362ec1b5f208de43a6330dd3551dfa63b3d67bf198e540380b03fbeeb");
 }
 var sistemaDoDat = catalogo.Catalogo.Sistemas.SelectMany(s => s.Dats.Select(d => (d, s.Id))).ToDictionary(x => x.d, x => x.Id);
 var faltando = sistemaDoDat.Keys.Except(manifesto.Dats.Select(d => d.Nome)).ToList();
@@ -72,7 +80,8 @@ var ordem = catalogo.Catalogo.Sistemas.SelectMany(s => s.Dats).ToList();
 lidos.Sort((a, b) => ordem.IndexOf(a.Base).CompareTo(ordem.IndexOf(b.Base)));
 
 var temporario = saida + ".tmp";
-GeradorIndice.Gerar(temporario, manifesto.Repositorio, manifesto.Commit, lidos);
+var arcade = fbneo is null && mame is null ? null : LerArcade(fbneo, BaseArcade.Fbneo).Concat(LerArcade(mame, BaseArcade.Mame));
+GeradorIndice.Gerar(temporario, manifesto.Repositorio, manifesto.Commit, lidos, arcade);
 File.Move(temporario, saida, overwrite: true);
 
 if (aceitarHashes)
@@ -103,6 +112,32 @@ using (var indice = IndiceIdentificacao.DeBytes(gerado))
 }
 Console.WriteLine($"gravado em {saida}");
 return 0;
+
+static IEnumerable<SetArcade> LerArcade(string? caminho, BaseArcade baseArcade)
+{
+    if (caminho is null)
+    {
+        yield break;
+    }
+    using var fonte = File.OpenRead(caminho);
+    foreach (var set in LeitorArcade.Ler(fonte, baseArcade))
+    {
+        yield return set;
+    }
+}
+
+static void ConferirArcade(string? caminho, string argumento, string sha256Esperado)
+{
+    if (caminho is null)
+    {
+        throw new ArgumentException($"Falta {argumento} para regenerar o índice embutido. Veja o README da Arkyn.Dats.");
+    }
+    using var fonte = File.OpenRead(caminho);
+    if (Convert.ToHexStringLower(SHA256.HashData(fonte)) != sha256Esperado)
+    {
+        throw new InvalidDataException($"O SHA-256 do arquivo de {argumento} difere da revisão fixada no README da Arkyn.Dats.");
+    }
+}
 
 // Baixa do commit fixado (uma vez: o cache é por commit) e confere o SHA-256 do manifesto.
 async Task<string> BaixarAsync(string caminho, string sha256, string local)

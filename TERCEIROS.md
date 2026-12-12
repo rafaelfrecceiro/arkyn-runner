@@ -1,6 +1,6 @@
 # Componentes de terceiros
 
-O Arkyn Runner 0.6.0 usa os componentes abaixo. As versões são as fixadas em `desktop/Directory.Packages.props`.
+O Arkyn Runner 1.0.0 usa os componentes abaixo. As versões são as fixadas em `desktop/Directory.Packages.props`.
 
 ## Pacotes NuGet do Runner e do Core
 | Pacote | Versão | Licença | Para quê |
@@ -35,6 +35,7 @@ O Arkyn Runner 0.6.0 usa os componentes abaixo. As versões são as fixadas em `
 ## Filtros de imagem
 | Componente | Origem | Licença |
 |---|---|---|
+| rcheevos 12.5.0 | [Fonte fixado em 1433173](https://github.com/RetroAchievements/rcheevos/tree/1433173220a7eaede6a9ed7a18e94117be1821e0). O script `desktop/ferramentas/Arkyn.Conquistas/compilar.ps1` confere o ZIP e inclui a licença no pacote. | MIT |
 | librashader 0.12.0 (`librashader.dll`, o runtime dos filtros) | [SnowflakePowered/librashader](https://github.com/SnowflakePowered/librashader), baixada do release oficial pelo build do Runner (alvo `ObterLibrashader` do `Arkyn.Runner.csproj`, com o SHA-256 do zip e da DLL conferidos); não fica no repositório | MPL-2.0 (`desktop/src/Arkyn.Runner/Filtros/LICENSE-librashader-MPL-2.0.md`) |
 | `Filtros/crt/` (crt-easymode, de EasyMode) | [libretro/slang-shaders](https://github.com/libretro/slang-shaders) no commit `04d615b86b236e391a12306cb5feefc68d408e3c`, os `.slang` sem mudança | GPL (`Filtros/LICENSE-GPL-2.0.txt`) |
 | `Filtros/crt-curvo/` (zfast_crt_curvature) e `Filtros/lcd/` (zfast_lcd), de Greg Hogan (SoltanGris42) | o mesmo commit | GPL-2.0 ou posterior |

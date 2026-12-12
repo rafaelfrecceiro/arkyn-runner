@@ -37,7 +37,8 @@ public static class Filtros
 /// v12: os ajustes de imagem de um sistema, os 3 obrigatórios. A "suavização" não é campo: pixel duro = Nítido com
 /// escala inteira; suave = o filtro Suave. Com <see cref="Proporcao.Esticar"/>, <c>EscalaInteira</c> é ignorada.
 /// </summary>
-public sealed record AjustesImagem(Proporcao Proporcao, bool EscalaInteira, FiltroId Filtro)
+public sealed record AjustesImagem(Proporcao Proporcao, bool EscalaInteira, FiltroId Filtro,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Moldura = false)
 {
     /// <summary>O padrão dos 11 sistemas no catálogo (D-3): o visual de hoje.</summary>
     public static AjustesImagem Padrao { get; } = new(Proporcao.Nucleo, EscalaInteira: false, FiltroId.Nitido);

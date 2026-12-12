@@ -15,7 +15,7 @@ namespace Arkyn.Core.Contrato.Ponte;
 /// até lá só existem no fio, e a UI e o Shell mostram só os sistemas que o catálogo tem.
 /// </summary>
 [JsonConverter(typeof(EnumCamel<SistemaId>))]
-public enum SistemaId { Nes, Snes, Md, Sms, Gb, Gba, Ps1, Gg, Segacd, A2600, A5200, N64, Psp }
+public enum SistemaId { Nes, Snes, Md, Sms, Gb, Gba, Ps1, Gg, Segacd, A2600, A5200, N64, Psp, Arcade, Mame }
 
 public sealed record Recursos(bool Rewind, IReadOnlyList<int> Velocidades, int Slots);
 
@@ -271,7 +271,8 @@ public sealed record Config(
     int VolumeSons, int VolumeMusica, int VolumeJogos, bool SonsLigados, bool MusicaLigada, string PastaBios,
     Animacoes Animacoes, ConfigBackup Backup, Controles Controles, ConfigSync Sync,
     IReadOnlyDictionary<SistemaId, AjustesImagem> Imagem,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapaBotoesJogo? BotoesJogo = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapaBotoesJogo? BotoesJogo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<SistemaId, MapaBotoesJogo>? BotoesJogoPorSistema = null);
 
 /// <summary>
 /// <c>Partial&lt;Config&gt;</c> só no primeiro nível: <c>Controles</c>, <c>Backup</c>, <c>Sync</c> e <c>Imagem</c> (v12), se
@@ -289,7 +290,8 @@ public sealed record ConfigParcial(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Controles? Controles = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConfigSync? Sync = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<SistemaId, AjustesImagem>? Imagem = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapaBotoesJogo? BotoesJogo = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapaBotoesJogo? BotoesJogo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<SistemaId, MapaBotoesJogo>? BotoesJogoPorSistema = null);
 
 /// <summary>
 /// v11 (§4.8): os grupos indivisíveis da sincronização, como saem no fio: <c>sram-auto</c> (o <c>.srm</c> e o auto-save

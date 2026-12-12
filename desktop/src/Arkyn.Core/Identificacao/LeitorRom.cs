@@ -13,7 +13,7 @@ namespace Arkyn.Core.Identificacao;
 /// </summary>
 /// <param name="Crc32">CRC32 do conteúdo sem cabeçalho (cartuchos).</param>
 /// <param name="TamanhoConteudo">Cartucho: bytes sem cabeçalho (o que o DAT registra). Disco: soma das trilhas.</param>
-/// <param name="Serial">Serial normalizado lido do disco (<c>SLUS00594</c>).</param>
+/// <param name="Serial">Serial normalizado do disco (<c>SLUS00594</c>) ou nome do set confirmado para arcade.</param>
 public sealed record ImpressaoRom(SistemaId? Sistema, uint? Crc32, long TamanhoConteudo, string? Serial)
 {
     public static ImpressaoRom NaoEJogo { get; } = new(null, null, 0, null);
@@ -38,16 +38,19 @@ public interface ILeitorRom
 /// <c>SEGADISCSYSTEM</c> no setor 0 da trilha 1 (<see cref="CabecalhoSegaCd"/>), senão PS1.
 /// Nenhum arquivo é aberto com escrita nem extraído para o disco (RN-04).
 /// </summary>
-public sealed class LeitorRom(CatalogoSistemas catalogo) : ILeitorRom
+public sealed class LeitorRom(CatalogoSistemas catalogo, IndiceIdentificacao? indice = null) : ILeitorRom
 {
     /// <summary>
     /// Versão das regras de leitura (guardada no <c>cache_hash</c>): sobe quando o CRC de algum formato muda, e a
     /// varredura relê o que ainda não foi identificado com a versão antiga. 2 = B-017 (Mega Drive <c>.smd</c>,
     /// <c>.md</c> MGD e cabeçalho de 512 bytes convertidos para binário); 3 = T-115 (serial do PS1 dentro do <c>.chd</c>);
     /// 4 = T-175 (v21: <c>.bin</c> de Mega Drive, Atari 2600 ou 5200 pelo conteúdo e pela pasta; disco de PS1 ou Sega CD
-    /// pelo setor 0). 5 = normaliza cartuchos de N64 e identifica discos de PSP pelo PARAM.SFO.
+    /// pelo setor 0). 5 = normaliza cartuchos de N64 e identifica discos de PSP pelo PARAM.SFO. 6 = sets de arcade.
     /// </summary>
-    public const int Versao = 5;
+    public const int VersaoComArcade = 6;
+    public const int Versao = VersaoComArcade;
+
+    private readonly ZipArcade? _zipArcade = indice is null ? null : new ZipArcade(indice);
 
     /// <summary>(v21, §6.3) Até este tamanho, um <c>.bin</c> sem <c>SEGA</c> em 0x100 é de Atari 2600 (o maior do DAT tem 64 KB).</summary>
     public const long TetoBin2600 = 64 * 1024;
@@ -80,6 +83,21 @@ public sealed class LeitorRom(CatalogoSistemas catalogo) : ILeitorRom
         catch (InvalidDataException)
         {
             return ImpressaoRom.NaoEJogo;
+        }
+    }
+
+    /// <summary>Verifica a base escolhida ao mover um jogo entre Arcade e MAME.</summary>
+    public bool ConfereSetArcade(string caminho, SistemaId sistema, CancellationToken ct)
+    {
+        try
+        {
+            using var fluxo = Abrir(caminho);
+            using var zip = new ZipArchive(fluxo, ZipArchiveMode.Read);
+            return _zipArcade?.Classificar(caminho, zip, sistema == SistemaId.Arcade, sistema == SistemaId.Mame, ct)?.Serial is not null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return false;
         }
     }
 
@@ -135,6 +153,12 @@ public sealed class LeitorRom(CatalogoSistemas catalogo) : ILeitorRom
     {
         using var fluxo = Abrir(caminho);
         using var zip = new ZipArchive(fluxo, ZipArchiveMode.Read);
+        var arcade = Aceita(SistemaId.Arcade, ".zip");
+        var mame = Aceita(SistemaId.Mame, ".zip");
+        if ((arcade || mame) && _zipArcade?.Classificar(caminho, zip, arcade, mame, ct) is { } set)
+        {
+            return set;
+        }
         // A primeira entrada (em ordem de nome) com extensão de cartucho de um sistema só.
         var escolha = zip.Entries
             .Where(e => e.Length > 0 && !e.FullName.EndsWith('/'))

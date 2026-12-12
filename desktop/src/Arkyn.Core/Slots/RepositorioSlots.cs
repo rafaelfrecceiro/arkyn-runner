@@ -41,9 +41,9 @@ public sealed class ErroSlot(CodigoErro codigo, string mensagem, Exception? inte
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item>Um slot só existe se o <c>.json</c> existe e é legível. Cada arquivo é gravado de forma atômica e o
-/// <c>.json</c> vai por último; ao substituir, o <c>.json</c> antigo sai <b>primeiro</b>, para uma queda no meio deixar
-/// o slot vazio em vez de um <c>.json</c> velho apontando para um <c>.state</c> novo.</item>
+/// <item>O trio novo é gravado em arquivos temporários enquanto o slot anterior continua disponível.
+/// Depois da gravação, o <c>.json</c> antigo sai primeiro e o novo entra por último. Uma queda durante as trocas
+/// pode deixar o slot vazio, evitando que metadados antigos apontem para um estado novo.</item>
 /// <item>RN-02: o auto-save só é gravado por <see cref="SalvarAuto"/>, que escreve só os arquivos <c>auto.*</c>;
 /// <see cref="Salvar"/> e <see cref="Apagar"/> recusam o <c>auto</c>.</item>
 /// <item>RN-13 e RN-01: slot de 1 a <see cref="Quantidade"/> (o <c>recursos.slots</c> do sistema, no máximo 10).</item>
@@ -54,9 +54,15 @@ public sealed class ErroSlot(CodigoErro codigo, string mensagem, Exception? inte
 /// </remarks>
 public sealed class RepositorioSlots
 {
+    internal delegate void PrepararArquivo(string temporario, ReadOnlySpan<byte> dados);
+
     private readonly TimeProvider _relogio;
+    private readonly PrepararArquivo _preparar;
 
     public RepositorioSlots(string pasta, int quantidade, IdentidadeNucleo nucleo, TimeProvider? relogio = null)
+        : this(pasta, quantidade, nucleo, relogio, GravacaoAtomica.Preparar) { }
+
+    internal RepositorioSlots(string pasta, int quantidade, IdentidadeNucleo nucleo, TimeProvider? relogio, PrepararArquivo preparar)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(quantidade);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(quantidade, NumeroSlot.Maximo);
@@ -64,6 +70,7 @@ public sealed class RepositorioSlots
         Quantidade = quantidade;
         Nucleo = nucleo;
         _relogio = relogio ?? TimeProvider.System;
+        _preparar = preparar;
     }
 
     public string Pasta { get; }
@@ -206,13 +213,23 @@ public sealed class RepositorioSlots
             throw new ErroSlot(CodigoErro.Interno, "O emulador não entregou o estado do jogo.");
         }
         var meta = new MetadadosSlot(_relogio.GetLocalNow(), Nucleo.Nome, Nucleo.Versao, Nucleo.Sistema, tempoS, disco);
+        var estadoFinal = Arquivo(n, ".state");
+        var imagemFinal = Arquivo(n, ".png");
+        var metaFinal = Arquivo(n, ".json");
+        var estadoTemp = estadoFinal + ".tmp";
+        var imagemTemp = imagemFinal + ".tmp";
+        var metaTemp = metaFinal + ".tmp";
         try
         {
             Directory.CreateDirectory(Pasta);
-            File.Delete(Arquivo(n, ".json")); // ver remarks: nunca um .json velho com um .state novo
-            GravacaoAtomica.Gravar(Arquivo(n, ".state"), estado);
-            GravacaoAtomica.Gravar(Arquivo(n, ".png"), png);
-            GravacaoAtomica.Gravar(Arquivo(n, ".json"), JsonSerializer.SerializeToUtf8Bytes(meta, JsonPonte.Opcoes));
+            _preparar(estadoTemp, estado);
+            _preparar(imagemTemp, png);
+            _preparar(metaTemp, JsonSerializer.SerializeToUtf8Bytes(meta, JsonPonte.Opcoes));
+
+            File.Delete(metaFinal);
+            File.Move(estadoTemp, estadoFinal, overwrite: true);
+            File.Move(imagemTemp, imagemFinal, overwrite: true);
+            File.Move(metaTemp, metaFinal);
             return meta;
         }
         catch (IOException ex) when (GravacaoAtomica.DiscoCheio(ex))
@@ -222,6 +239,17 @@ public sealed class RepositorioSlots
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new ErroSlot(CodigoErro.Interno, $"Não deu para gravar {Rotulo(n, maiuscula: false)}.", ex);
+        }
+        finally
+        {
+            foreach (var temporario in new[] { estadoTemp, imagemTemp, metaTemp })
+            {
+                try { File.Delete(temporario); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // O próximo save recria o temporário. Preserve o erro original.
+                }
+            }
         }
     }
 

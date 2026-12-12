@@ -18,6 +18,9 @@ public static partial class ChaveJogo
     /// <summary>Cartucho: <c>c-&lt;crc32 do conteúdo sem cabeçalho&gt;</c> (<c>c-1a2b3c4d</c>).</summary>
     public static string Cartucho(uint crc32) => "c-" + crc32.ToString("x8", CultureInfo.InvariantCulture);
 
+    /// <summary>Arcade: nome do set do DAT. O sistema já separa as duas pastas de save.</summary>
+    public static string SetArcade(string nome) => "a-" + Slug(nome);
+
     /// <summary>Disco com serial lido: <c>s-slus-00594</c>; <c>-d2</c> no fim para o disco 2 que nenhum <c>.m3u</c> agrupou.</summary>
     /// <param name="chaveSerial">Serial normalizado (<see cref="Normalizacao.ChaveSerial"/>), ex.: <c>SLUS00594</c>.</param>
     public static string Disco(string chaveSerial, int? disco = null)

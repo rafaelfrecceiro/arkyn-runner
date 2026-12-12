@@ -7,9 +7,13 @@ using Arkyn.Runner.Painel;
 namespace Arkyn.Runner.Laco;
 
 /// <summary>O núcleo libretro visto pelo <see cref="PassoQuadro"/>.</summary>
-internal sealed class NucleoNoPasso(Nucleo nucleo) : INucleoPasso
+internal sealed class NucleoNoPasso(Nucleo nucleo, Action? depoisDoQuadro = null) : INucleoPasso
 {
-    public void Rodar() => nucleo.Rodar();
+    public void Rodar()
+    {
+        nucleo.Rodar();
+        depoisDoQuadro?.Invoke();
+    }
 
     public ReadOnlySpan<short> Audio => nucleo.Audio;
 

@@ -38,13 +38,7 @@ internal static class AreaJogo
         {
             return Encaixar(larguraSaida, alturaSaida, aspectoNucleo > 0 ? aspectoNucleo : 4f / 3);
         }
-        var aspectoQuadro = (float)larguraQuadro / alturaQuadro;
-        var aspecto = ajustes.Proporcao switch
-        {
-            Proporcao.QuatroPorTres => 4f / 3,
-            Proporcao.Pixel => aspectoQuadro,
-            _ => aspectoNucleo > 0 ? aspectoNucleo : aspectoQuadro,
-        };
+        var aspecto = ProporcaoEfetiva(larguraQuadro, alturaQuadro, aspectoNucleo, ajustes.Proporcao);
         if (!ajustes.EscalaInteira)
         {
             return Encaixar(larguraSaida, alturaSaida, aspecto);
@@ -59,6 +53,17 @@ internal static class AreaJogo
             }
         }
         return Encaixar(larguraSaida, alturaSaida, aspecto);
+    }
+
+    public static float ProporcaoEfetiva(int larguraQuadro, int alturaQuadro, float aspectoNucleo, Proporcao proporcao)
+    {
+        var aspectoQuadro = (float)larguraQuadro / alturaQuadro;
+        return proporcao switch
+        {
+            Proporcao.QuatroPorTres => 4f / 3,
+            Proporcao.Pixel => aspectoQuadro,
+            _ => aspectoNucleo > 0 ? aspectoNucleo : aspectoQuadro,
+        };
     }
 
     /// <summary>Maior retângulo com a proporção pedida que cabe na saída, centrado (o destino da 0.4.3).</summary>

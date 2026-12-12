@@ -29,6 +29,7 @@ internal sealed unsafe partial class SessaoJogo
     private void Volta()
     {
         TratarEventos();
+        _conquistas?.Atualizar();
         if (_canal is { } canal && _painel is { } painel && _tratador is { } tratador && TratarPipe(canal, painel, tratador))
         {
             return;
@@ -140,8 +141,10 @@ internal sealed unsafe partial class SessaoJogo
         if (comando is ShellCarregar)
         {
             GuardarAntesDeCarregar(); // T-134
+            _conquistas?.InterromperProgresso();
         }
         var acao = tratador.Tratar(comando);
+        if (acao == AcaoLaco.Reiniciar) _conquistas?.InterromperProgresso();
         acao = acao == AcaoLaco.Reiniciar ? LacoJogo.Reiniciar(Nucleo) : acao; // retro_reset (v7: o anel fica); retoma (§7.2 v3)
         switch (comando)
         {
@@ -271,6 +274,7 @@ internal sealed unsafe partial class SessaoJogo
                 break;
             case AcaoAtalho.Reiniciar:
                 LacoJogo.Reiniciar(Nucleo);
+                _conquistas?.InterromperProgresso();
                 Avisos.Mostrar("Jogo reiniciado", IconeAviso.Reiniciado);
                 break;
             case AcaoAtalho.SairDoJogo:
@@ -287,6 +291,7 @@ internal sealed unsafe partial class SessaoJogo
         GuardarAntesDeCarregar();
         if (_rapidos.Carregar()) // o anel fica: rebobinar desfaz o carregar (T-134)
         {
+            _conquistas?.InterromperProgresso();
             Rewind?.MarcarCarregou();
             if (ConferenciaQuadro.Ligada)
             {
@@ -334,6 +339,7 @@ internal sealed unsafe partial class SessaoJogo
     /// <summary>Aperto do M1. Sistema sem rewind: ignora (avisa uma vez no log).</summary>
     public void ComecarRewind()
     {
+        _conquistas?.InterromperProgresso();
         if (Rewind is not null)
         {
             Rewind.Comecar(Anterior);

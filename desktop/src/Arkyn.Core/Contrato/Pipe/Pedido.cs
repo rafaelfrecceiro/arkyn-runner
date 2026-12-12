@@ -144,9 +144,9 @@ public static partial class LeitorPedido
         Exigir(p.Entrada.Dispositivo is null || p.Entrada.Dispositivo.Trim().Length > 0, "entrada.dispositivo não pode ser vazio"); // v10
         Exigir(p.Recursos.Slots is >= 0 and <= NumeroSlot.Maximo, $"recursos.slots fora de 0..{NumeroSlot.Maximo} (RN-13)");
         Exigir(p.Abertura is null or { FusaoMs: >= 0 and <= AberturaPedido.FusaoMaximaMs }, $"abertura.fusaoMs fora de 0..{AberturaPedido.FusaoMaximaMs}"); // v12
-        // v21 (T-176): os nomes viram arquivos na pasta do jogo e na da sessão; nada de caminho.
-        Exigir(p.Nucleo.Salvos is null || p.Nucleo.Salvos.All(s => NomeSimples(s.Nome) && NomeSimples(s.Padrao.Replace("*", "x", StringComparison.Ordinal))
-            && s.Padrao.Count(c => c == '*') == 1), "nucleo.salvos com nome ou padrão fora do formato");
+        // O nome estável continua simples. O padrão pode chegar a uma subpasta relativa da sessão (Arcade e MAME).
+        Exigir(p.Nucleo.Salvos is null || p.Nucleo.Salvos.All(s => NomeSimples(s.Nome)
+            && Arkyn.Core.Catalogo.ValidadorCatalogo.PadraoSalvoValido(s.Padrao)), "nucleo.salvos com nome ou padrão fora do formato");
     }
 
     private static bool NomeSimples(string nome) =>

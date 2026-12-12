@@ -62,7 +62,11 @@ public sealed record IniciadaR(bool Iniciada);
 
 public sealed record BibliotecaListarR(IReadOnlyList<JogoResumo> Jogos, IReadOnlyList<Sistema> Sistemas, IReadOnlyList<Tag> Tags);
 
-public sealed record JogoDetalheR(JogoResumo Jogo, string? Desenvolvedora, IReadOnlyList<Slot> Slots);
+public sealed record JogoDetalheR(JogoResumo Jogo, string? Desenvolvedora, IReadOnlyList<Slot> Slots,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    Recursos? Recursos = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ConquistasJogo? Conquistas = null);
 
 public sealed record JogoCorrigirP(
     long Id,

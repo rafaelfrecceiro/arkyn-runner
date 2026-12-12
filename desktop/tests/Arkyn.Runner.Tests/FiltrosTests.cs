@@ -235,6 +235,38 @@ public sealed unsafe class FiltrosTests(ITestOutputHelper saida)
         Assert.Equal(FiltroId.Nitido, semPreset.FiltroAtivo);
     }
 
+    [Theory]
+    [InlineData(SistemaId.Snes, 1320, 990)]
+    [InlineData(SistemaId.Arcade, 720, 960)]
+    [InlineData(SistemaId.Mame, 720, 960)]
+    public void Moldura_embutida_muda_a_janela_do_jogo_e_preserva_o_quadro(SistemaId sistema, int largura, int altura)
+    {
+        using var gpu = Gpu.Abrir(saida, criarRenderer: false);
+        if (gpu is null)
+        {
+            return;
+        }
+        var vertical = largura < altura;
+        using var video = new VideoSdl(false, 1920, 1080, escondida: true, altaDensidade: false) { Sistema = sistema };
+        var quadro = vertical ? new QuadroSintetico(240, 320, 3f / 4) : new QuadroSintetico(320, 240, 4f / 3);
+        var padrao = AjustesImagem.Padrao;
+        quadro.QuadroNovo = true;
+        video.DefinirAjustes(padrao);
+        video.Apresentar(quadro);
+        var areaSemMoldura = video.Area;
+
+        video.DefinirAjustes(padrao with { Moldura = true });
+        video.Apresentar(quadro);
+        Assert.Equal(new Area((1920 - largura) / 2, (1080 - altura) / 2, largura, altura), video.Area);
+        var pixels = video.CopiarComoNaTela(out var w, out var h);
+        Assert.Equal((largura, altura), (w, h));
+        Assert.True(MaiorCanal(pixels!) > 200);
+
+        video.DefinirAjustes(padrao);
+        video.Apresentar(quadro);
+        Assert.Equal(areaSemMoldura, video.Area);
+    }
+
     private static int MaiorCanal(byte[] bgra)
     {
         var m = 0;
@@ -250,9 +282,9 @@ public sealed unsafe class FiltrosTests(ITestOutputHelper saida)
     {
         private readonly byte[] _px;
 
-        public QuadroSintetico(int w, int h)
+        public QuadroSintetico(int w, int h, float aspecto = 10f / 9)
         {
-            (LarguraQuadro, AlturaQuadro) = (w, h);
+            (LarguraQuadro, AlturaQuadro, Aspecto) = (w, h, aspecto);
             _px = new byte[w * h * 4];
             for (var y = 0; y < h; y++)
             {
@@ -277,7 +309,7 @@ public sealed unsafe class FiltrosTests(ITestOutputHelper saida)
 
         public ReadOnlySpan<byte> Quadro => _px;
 
-        public float Aspecto => 10f / 9;
+        public float Aspecto { get; }
     }
 
     /// <summary>A SDL de vídeo neste processo, com um renderer D3D11 numa janela escondida; nulo (e o motivo na saída) sem D3D11.</summary>

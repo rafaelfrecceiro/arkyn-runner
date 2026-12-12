@@ -111,6 +111,16 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
 
     /// <summary>O caminho que o núcleo recebeu no <c>retro_load_game</c> (o <c>.m3u</c> dos discos; o extraído, se veio num zip).</summary>
     public string CaminhoJogo => _rom?.Caminho ?? "";
+    internal byte[]? DadosRom => _rom?.Dados;
+
+    internal Conquistas.Rcheevos.Descritor[] MapaMemoria { get; private set; } = [];
+    internal bool? AceitaConquistas { get; private set; }
+
+    internal void MemoriaParaConquistas(uint tipo, Conquistas.Rcheevos.Memoria* info)
+    {
+        info->Tamanho = _getMemorySize(tipo);
+        info->Ponteiro = (nint)_getMemoryData(tipo);
+    }
 
     /// <summary>
     /// (v21, T-176) Chamado com o caminho que o núcleo vai receber, logo antes do <c>retro_load_game</c>: é a hora de pôr no
@@ -194,6 +204,8 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
         return n;
     }
 
+    private bool _bloquearExtracao;
+
     private void Iniciar()
     {
 
@@ -205,6 +217,7 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
         NomeNucleo = Marshal.PtrToStringUTF8((nint)info.LibraryName) ?? "?";
         VersaoNucleo = Marshal.PtrToStringUTF8((nint)info.LibraryVersion) ?? "?";
         PrecisaCaminho = info.NeedFullpath != 0;
+        _bloquearExtracao = info.BlockExtract != 0;
         ExtensoesValidas = Marshal.PtrToStringUTF8((nint)info.ValidExtensions) ?? "";
 
         _init();
@@ -230,7 +243,8 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
         {
             throw new InvalidOperationException("Já há um jogo carregado neste núcleo.");
         }
-        _rom = Libretro.Rom.Abrir(rom, PrecisaCaminho, ExtensoesValidas, tmp ?? Path.Combine(Path.GetTempPath(), "Arkyn"));
+        _rom = Libretro.Rom.Abrir(rom, PrecisaCaminho, ExtensoesValidas, tmp ?? Path.Combine(Path.GetTempPath(), "Arkyn"),
+            _bloquearExtracao);
         _caminhoRom = Marshal.StringToCoTaskMemUTF8(_rom.Caminho);
         var info = new RetroGameInfo { Path = (byte*)_caminhoRom };
         if (_rom.Dados is { } bytes)
@@ -482,13 +496,22 @@ internal sealed unsafe class Nucleo : IDisposable, Video.IQuadroNucleo
             case ComandosAmbiente.SetControllerInfo:
                 ControlesPorta1 = LerControlesPorta1((RetroControllerInfo*)dados);
                 return true;
+            case ComandosAmbiente.SetMemoryMaps:
+                if (dados != null)
+                {
+                    var mapa = (Conquistas.Rcheevos.Mapa*)dados;
+                    MapaMemoria = mapa->Regioes == null ? [] :
+                        new ReadOnlySpan<Conquistas.Rcheevos.Descritor>(mapa->Regioes, checked((int)mapa->Quantidade)).ToArray();
+                }
+                return true;
+            case ComandosAmbiente.SetSupportAchievements:
+                AceitaConquistas = dados != null && *(byte*)dados != 0;
+                return true;
             case ComandosAmbiente.SetPerformanceLevel:
             case ComandosAmbiente.SetInputDescriptors:
             case ComandosAmbiente.SetSubsystemInfo:
-            case ComandosAmbiente.SetMemoryMaps:
             case ComandosAmbiente.SetCoreOptionsDisplay:
             case ComandosAmbiente.SetCoreOptionsUpdateDisplayCallback:
-            case ComandosAmbiente.SetSupportAchievements:
             case ComandosAmbiente.GetInputBitmasks:
                 return true;
             case ComandosAmbiente.SetSupportNoGame:

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 using Arkyn.Core.Contrato.Ponte;
 using Arkyn.Runner.Audio;
+using Arkyn.Runner.Conquistas;
 using Arkyn.Runner.Diagnostico;
 using Arkyn.Runner.Energia;
 using Arkyn.Runner.Entrada;
@@ -49,6 +50,7 @@ internal sealed partial class SessaoJogo : IDisposable
     private readonly double _alvoMs;
     private readonly int _amostrasPorQuadro;
     private readonly NucleoNoRewind _nucleoRewind;
+    private readonly SessaoConquistas? _conquistas;
     private readonly AcelerarNoPainel _acelerarNoPainel = new(); // T-163: o acelerar volta como estava ao fechar o painel
     private readonly PassoQuadro _passo;
     private readonly AberturaJogo? _abertura; // v12 (T-194): só com abertura no pedido e o pipe do Shell
@@ -63,6 +65,7 @@ internal sealed partial class SessaoJogo : IDisposable
             var (larguraJanela, alturaJanela) = LacoJogo.TamanhoJanela();
             _abertura = o.FusaoAberturaMs is { } fusao && canal is not null ? new AberturaJogo(fusao) : null;
             _video = jogo.Video ?? Guardar(new VideoSdl(o.TelaCheia, larguraJanela, alturaJanela, escondida: _abertura is not null));
+            _video.Sistema = o.Sistema;
             if (o.Imagem is { } ajustes)
             {
                 _video.DefinirAjustes(ajustes); // v12 (T-197): área e filtro do sistema
@@ -117,6 +120,9 @@ internal sealed partial class SessaoJogo : IDisposable
                 Log.Info("Rewind desligado: o sistema não tem recursos.rewind (o M1 é ignorado).");
             }
             Aceleracao = new Aceleracao(_ritmo.Sincronizado ? _video.HzTela / _ritmo.VsyncsPorQuadro : fps);
+            _conquistas = SessaoConquistas.Iniciar(Nucleo, o.Sistema,
+                nome => Avisos.Mostrar($"Conquista · {nome}", IconeAviso.Conquista));
+            if (_conquistas is not null) Guardar(_conquistas);
             _passo = MontarPasso();
             _modos.Montou(this);
         }
@@ -233,7 +239,7 @@ internal sealed partial class SessaoJogo : IDisposable
     private PassoQuadro MontarPasso()
     {
         var rewind = Rewind is null ? null : new RewindNoPasso(Rewind, _nucleoRewind, Nucleo);
-        return new PassoQuadro(this, this, new NucleoNoPasso(Nucleo), new AudioNoPasso(_audio, _transicao, _amostrasPorQuadro), this)
+        return new PassoQuadro(this, this, new NucleoNoPasso(Nucleo, _conquistas is null ? null : _conquistas.Quadro), new AudioNoPasso(_audio, _transicao, _amostrasPorQuadro), this)
         {
             Volta = rewind,
             Observadores = rewind is null ? [] : [rewind],

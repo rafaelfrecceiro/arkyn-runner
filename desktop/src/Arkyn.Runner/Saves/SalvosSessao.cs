@@ -58,6 +58,7 @@ internal sealed class SalvosSessao : IDisposable
             if (File.Exists(estavel))
             {
                 var destino = Path.Combine(Pasta, NomeNoNucleo(salvo, caminhoRom));
+                Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
                 File.Copy(estavel, destino, overwrite: true);
                 Log.Info($"Salvos do núcleo: {salvo.Nome} entregue ao núcleo como {Path.GetFileName(destino)}.");
             }
@@ -151,6 +152,10 @@ internal sealed class SalvosSessao : IDisposable
         if (_nomeRom is not null && Path.Combine(Pasta, NomeNoNucleo(salvo, _nomeRom)) is var exato && File.Exists(exato))
         {
             return exato;
+        }
+        if (salvo.Padrao.Contains('/'))
+        {
+            return null;
         }
         return Directory.EnumerateFiles(Pasta, salvo.Padrao).Select(c => new FileInfo(c))
             .OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()?.FullName;

@@ -104,6 +104,13 @@ internal sealed unsafe class VideoSdl : IDisposable
     private FiltroId _pedido = FiltroId.Nitido;
     private Librashader? _libra;
     private string? _falhaLibra;
+    public SistemaId? Sistema { get; set; }
+
+    private bool _moldurasCarregadas;
+    private MolduraVideo? _molduraHorizontal;
+    private MolduraVideo? _molduraVertical;
+    private MolduraVideo? _molduraAtiva;
+    private RetanguloF _areaMoldura;
     private RetanguloF _destino;
     private RetanguloF _destinoPreparado;
     private bool _preparar;
@@ -129,8 +136,24 @@ internal sealed unsafe class VideoSdl : IDisposable
         {
             TrocarFiltro(ajustes.Filtro);
         }
+        if (ajustes.Moldura && !_moldurasCarregadas && Sistema is { } sistema)
+        {
+            CarregarMolduras(sistema);
+            _moldurasCarregadas = true;
+        }
         Ajustes = ajustes;
         _preparar = true;
+    }
+
+    private void CarregarMolduras(SistemaId sistema)
+    {
+        var pasta = Path.Combine(AppContext.BaseDirectory, "molduras");
+        var nome = sistema.ToString().ToLowerInvariant();
+        _molduraHorizontal = MolduraVideo.Carregar(_renderer, pasta, nome);
+        if (sistema is SistemaId.Arcade or SistemaId.Mame)
+        {
+            _molduraVertical = MolduraVideo.Carregar(_renderer, pasta, nome + "-vertical");
+        }
     }
 
     private void TrocarFiltro(FiltroId id)
@@ -222,6 +245,7 @@ internal sealed unsafe class VideoSdl : IDisposable
             Preparar(w, h);
             SDL_RenderClear(_renderer);
             _filtro.Desenhar(_renderer, _destino);
+            _molduraAtiva?.Desenhar(_renderer, _areaMoldura);
             destino = new SDL_FRect { x = _destino.X, y = _destino.Y, w = _destino.Largura, h = _destino.Altura };
             Area = AreaJogo.ParaArea(_destino);
         }
@@ -255,7 +279,20 @@ internal sealed unsafe class VideoSdl : IDisposable
     /// <summary>Área e filtro: recalcula o destino e roda o passo caro do filtro só se o quadro ou a área mudaram.</summary>
     private void Preparar(int w, int h)
     {
+        _molduraAtiva = null;
         _destino = AreaJogo.Calcular(w, h, _wQuadro, _hQuadro, _aspectoNucleo, Ajustes);
+        if (Ajustes.Moldura && (_molduraHorizontal is not null || _molduraVertical is not null)
+            && Ajustes.Proporcao != Proporcao.Esticar && JanelaMoldura.TelaCompativel(w, h))
+        {
+            var aspecto = AreaJogo.ProporcaoEfetiva(_wQuadro, _hQuadro, _aspectoNucleo, Ajustes.Proporcao);
+            _molduraAtiva = JanelaMoldura.Compativel(aspecto, JanelaMoldura.AspectoHorizontal) ? _molduraHorizontal
+                : JanelaMoldura.Compativel(aspecto, JanelaMoldura.AspectoVertical) ? _molduraVertical : null;
+            if (_molduraAtiva is { } moldura)
+            {
+                _areaMoldura = moldura.Janela.AreaArte(w, h);
+                _destino = moldura.Janela.Encaixar(_areaMoldura, _wQuadro, _hQuadro, _aspectoNucleo, Ajustes);
+            }
+        }
         if (_preparar || _destino != _destinoPreparado)
         {
             var escalaInteira = Ajustes.EscalaInteira && Ajustes.Proporcao != Proporcao.Esticar;
@@ -534,6 +571,8 @@ internal sealed unsafe class VideoSdl : IDisposable
         _shader?.Dispose(); // a cadeia sai antes do renderer (usa o dispositivo dele); a DLL, depois de tudo
         _shader = null;
         _nitido.Dispose();
+        _molduraHorizontal?.Dispose();
+        _molduraVertical?.Dispose();
         if (_texQuadro != null)
         {
             SDL_DestroyTexture(_texQuadro);

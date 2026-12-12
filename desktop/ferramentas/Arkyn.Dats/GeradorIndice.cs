@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -32,7 +33,8 @@ internal enum TipoIndice { Crc, Serial }
 /// </remarks>
 internal static partial class GeradorIndice
 {
-    public static void Gerar(string destino, string repositorio, string commit, IReadOnlyList<DatLido> dats)
+    public static void Gerar(string destino, string repositorio, string commit, IReadOnlyList<DatLido> dats,
+        IEnumerable<SetArcade>? arcade = null)
     {
         if (File.Exists(destino))
         {
@@ -133,10 +135,54 @@ internal static partial class GeradorIndice
             Rodar(insMeta, "repositorio", repositorio);
             Rodar(insMeta, "commit", commit);
             Rodar(insMeta, IndiceIdentificacao.MetaGenerosDesconhecidos, JsonSerializer.Serialize(RotulosDesconhecidos(dats)));
+            if (arcade is not null)
+            {
+                GravarArcade(conexao, tx, arcade);
+                Rodar(insMeta, "sets_arcade", IndiceIdentificacao.EsquemaArcade);
+            }
             tx.Commit();
         }
 
         Executar(conexao, "CREATE INDEX ix_rom_crc ON rom (crc32, tamanho); VACUUM;");
+    }
+
+    private static void GravarArcade(SqliteConnection conexao, SqliteTransaction tx, IEnumerable<SetArcade> sets)
+    {
+        using var tabela = conexao.CreateCommand();
+        tabela.Transaction = tx;
+        tabela.CommandText = """
+            CREATE TABLE set_arcade (
+                base INTEGER NOT NULL, nome TEXT COLLATE NOCASE NOT NULL, descricao TEXT NOT NULL,
+                ano TEXT, fabricante TEXT, cloneof TEXT, romof TEXT, rotacao INTEGER, vertical INTEGER,
+                salva_estado INTEGER, crcs BLOB NOT NULL, tipo INTEGER NOT NULL, PRIMARY KEY (base, nome)
+            ) WITHOUT ROWID;
+            """;
+        tabela.ExecuteNonQuery();
+
+        using var inserir = Comando(conexao, tx, """
+            INSERT INTO set_arcade
+                (base, nome, descricao, ano, fabricante, cloneof, romof, rotacao, vertical, salva_estado, crcs, tipo)
+                VALUES ($base, $nome, $descricao, $ano, $fabricante, $cloneof, $romof, $rotacao, $vertical, $salva, $crcs, $tipo)
+            """, "$base", "$nome", "$descricao", "$ano", "$fabricante", "$cloneof", "$romof", "$rotacao", "$vertical", "$salva", "$crcs", "$tipo");
+        foreach (var set in sets)
+        {
+            var crcs = new byte[set.Crcs.Count * sizeof(uint)];
+            for (var i = 0; i < set.Crcs.Count; i++)
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(crcs.AsSpan(i * sizeof(uint)), set.Crcs[i]);
+            }
+            Rodar(inserir, (int)set.Base, set.Nome, set.Descricao, set.Ano, FabricanteSemContato(set.Fabricante), set.CloneOf, set.RomOf,
+                set.Rotacao, set.Vertical, set.SalvaEstado, crcs, (int)set.Tipo);
+        }
+    }
+
+    [GeneratedRegex(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}", RegexOptions.CultureInvariant)]
+    private static partial Regex Email();
+
+    private static string? FabricanteSemContato(string? fabricante)
+    {
+        var nome = fabricante is null ? null : Email().Replace(fabricante, "").Trim();
+        return string.IsNullOrEmpty(nome) ? null : nome;
     }
 
     /// <summary>

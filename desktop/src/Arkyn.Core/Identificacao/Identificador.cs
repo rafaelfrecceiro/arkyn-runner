@@ -41,6 +41,19 @@ public sealed class Identificador(IndiceIdentificacao indice)
         var nomeArquivo = Path.GetFileName(caminho);
         var semExtensao = Path.GetFileNameWithoutExtension(caminho);
 
+        if (sistema is SistemaId.Arcade or SistemaId.Mame)
+        {
+            var baseArcade = sistema == SistemaId.Mame ? BaseArcade.Mame : BaseArcade.Fbneo;
+            var set = indice.PorSetArcade(baseArcade, impressao.Serial ?? semExtensao);
+            var confirmado = impressao.Serial is not null && set is not null;
+            var nomeSet = set?.Nome ?? semExtensao;
+            var chave = ChaveJogo.SetArcade(nomeSet);
+            var ano = int.TryParse(set?.Ano, NumberStyles.None, CultureInfo.InvariantCulture, out var lido) ? lido : (int?)null;
+            return new(sistema, chave, set?.Descricao ?? NomeLimpo(semExtensao), null,
+                confirmado ? TipoIdentificacao.Dat : TipoIdentificacao.Nao, null, null,
+                set is null ? null : new MetadadosDat(ano, null, set.Fabricante, null));
+        }
+
         if (impressao.Crc32 is { } crc)
         {
             var crcTexto = crc.ToString("x8", CultureInfo.InvariantCulture);

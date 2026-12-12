@@ -58,6 +58,7 @@ internal sealed class ControleRedesenho
 internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
 {
     private readonly PilulaSkia _pilula;
+    private readonly VinhetaRebobinar _vinheta = new();
     private readonly ControleRedesenho _controle = new();
     private readonly MovimentoPilula _movimento = new();
     private readonly FotoHud? _foto = FotoHud.DoAmbiente();
@@ -206,6 +207,10 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
         if (_desligado)
         {
             return;
+        }
+        if (_voltando)
+        {
+            _vinheta.Desenhar(renderer, destinoJogo);
         }
         var agora = Agora();
         var combo = _aviso is { Desfazer: true } ? ComboRebobinar(Origem.Atual(_controleConectado)) : null;
@@ -476,6 +481,7 @@ internal sealed unsafe class HudJogo : ISobreposicao, IDisposable
         _atual.Dispose();
         _anterior.Dispose();
         _pilula.Dispose();
+        _vinheta.Dispose();
     }
 }
 

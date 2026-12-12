@@ -38,7 +38,7 @@ internal sealed class Rom : IDisposable
     /// <param name="extensoesValidas"><c>retro_system_info.valid_extensions</c> (ex.: <c>"gb|gbc|dmg"</c>).</param>
     /// <param name="tmp">Onde extrair o zip quando o núcleo pede caminho.</param>
     /// <exception cref="RomIlegivelException"/>
-    public static Rom Abrir(string caminho, bool precisaCaminho, string extensoesValidas, string tmp)
+    public static Rom Abrir(string caminho, bool precisaCaminho, string extensoesValidas, string tmp, bool bloquearExtracao = false)
     {
         caminho = Path.GetFullPath(caminho);
         try
@@ -53,7 +53,7 @@ internal sealed class Rom : IDisposable
                 throw new RomIlegivelException($"ROM vazia (0 byte): {caminho}");
             }
             var validas = Extensoes(extensoesValidas);
-            if (Extensao(caminho) == "zip" && !validas.Contains("zip"))
+            if (!bloquearExtracao && Extensao(caminho) == "zip" && !validas.Contains("zip"))
             {
                 return AbrirZip(caminho, precisaCaminho, validas, tmp);
             }

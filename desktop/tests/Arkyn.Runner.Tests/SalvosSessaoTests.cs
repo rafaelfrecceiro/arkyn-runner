@@ -21,6 +21,26 @@ public sealed class SalvosSessaoTests : IDisposable
 
     public void Dispose() => Directory.Delete(_raiz, recursive: true);
 
+    [Theory]
+    [InlineData("fbneo/*.fs", "eeprom.fs", "fbneo/gridlee.fs")]
+    [InlineData("mame/cfg/*.cfg", "mame.cfg", "mame/cfg/gridlee.cfg")]
+    [InlineData("mame/nvram/*/nvram", "mame.nvram", "mame/nvram/gridlee/nvram")]
+    public void Save_de_arcade_volta_ao_caminho_que_o_nucleo_le(string padrao, string nome, string relativo)
+    {
+        var lista = new[] { new SalvoNucleo(padrao, nome) };
+        using (var primeira = SalvosSessao.Criar(lista, PastaJogo, Sessao(1))!)
+        {
+            primeira.AntesDoLoad(@"D:\ROMs\gridlee.zip");
+            var arquivo = Path.Combine(primeira.Pasta, relativo);
+            Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
+            File.WriteAllText(arquivo, "recorde");
+        }
+        Assert.Equal("recorde", File.ReadAllText(Path.Combine(PastaJogo, nome)));
+        using var segunda = SalvosSessao.Criar(lista, PastaJogo, Sessao(2))!;
+        segunda.AntesDoLoad(@"E:\Arcade\gridlee.zip");
+        Assert.Equal("recorde", File.ReadAllText(Path.Combine(segunda.Pasta, relativo)));
+    }
+
     [Fact]
     public void Brm_do_nucleo_vira_bram_brm_e_volta_com_outro_nome_de_rom()
     {

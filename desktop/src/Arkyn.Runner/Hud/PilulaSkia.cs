@@ -51,6 +51,7 @@ internal sealed class PilulaSkia : IDisposable
         [IconeAviso.Reiniciado] = Caminho("M12 4V1L7 5.5 12 10V7a5.5 5.5 0 1 1-5.5 5.5H3.5A8.5 8.5 0 1 0 12 4z"),
         [IconeAviso.Falha] = Triangulo,
         [IconeAviso.Alerta] = Triangulo,
+        [IconeAviso.Conquista] = Caminho("M7 3h10v2h4v3c0 3-2 5-5 5h-.5a5.2 5.2 0 0 1-2.5 2v4h4v2H7v-2h4v-4a5.2 5.2 0 0 1-2.5-2H8c-3 0-5-2-5-5V5h4zm0 4H5v1c0 1.6 1 2.8 2.5 3A7 7 0 0 1 7 9zm10 0v2a7 7 0 0 1-.5 2C18 10.8 19 9.6 19 8V7z", evenOdd: true),
     };
 
     public const string TextoVoltando = "Rebobinando"; // T-136 (U-12): "Voltar" fica só para o B
@@ -254,7 +255,7 @@ internal sealed class PilulaSkia : IDisposable
         {
             canvas.DrawText(texto, x, Linha(fonte, cy), SKTextAlign.Left, fonte, tinta);
             x += larguraTexto + vao;
-            DesenharBarra(canvas, x, cy, k, e.BarraPx, e.MarcaPx);
+            DesenharBarra(canvas, x, cy, k, e.BarraPx, e.MarcaPx, e.DuracaoBarra);
             x += (MedidasPilula.LarguraBarra * k) + vao;
             DesenharNumero(canvas, numero, x, Linha(fonteNumero, cy), larguraNumero, fonteNumero, tinta);
         }
@@ -452,7 +453,7 @@ internal sealed class PilulaSkia : IDisposable
     /// <c>.barra</c> de 260×10 em vidro, com o preenchimento em aurora (90°, na largura do próprio preenchimento).
     /// (T-134) Com <paramref name="marcaPx"/> ≥ 0, a marca branca do momento de antes do carregar (<c>.trilho-rb .mk</c>).
     /// </summary>
-    private static void DesenharBarra(SKCanvas canvas, float x, float cy, float k, int preenchidoPx, int marcaPx = -1)
+    private static void DesenharBarra(SKCanvas canvas, float x, float cy, float k, int preenchidoPx, int marcaPx, double duracao)
     {
         var altura = MedidasPilula.AlturaBarra * k;
         var trilho = new SKRoundRect(new SKRect(x, cy - (altura / 2), x + (MedidasPilula.LarguraBarra * k), cy + (altura / 2)), altura / 2);
@@ -470,6 +471,16 @@ internal sealed class PilulaSkia : IDisposable
             canvas.ClipRoundRect(trilho, antialias: true); // overflow: hidden do trilho
             canvas.DrawRoundRect(new SKRoundRect(cheio, Math.Min(altura / 2, cheio.Width / 2)), aurora);
             canvas.Restore();
+        }
+        var distancia = duracao > 0 ? trilho.Rect.Width * 5 / duracao : 0;
+        if (distancia >= 3 * k)
+        {
+            using var risco = new SKPaint { Color = CorTexto.WithAlpha(150), StrokeWidth = Math.Max(1, k) };
+            for (var i = distancia; i < trilho.Rect.Width - 2 * k; i += distancia)
+            {
+                var t = MathF.Round(x + (float)i);
+                canvas.DrawLine(t, cy - altura / 3, t, cy + altura / 3, risco);
+            }
         }
         if (marcaPx < 0)
         {
