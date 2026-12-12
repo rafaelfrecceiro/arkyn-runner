@@ -48,7 +48,8 @@ public sealed record ArteJogo(bool Capa, bool Fundo, bool Logo, int Telas, int V
 public sealed record JogoResumo(
     long Id, SistemaId Sistema, string Nome, string Chave, string? Regiao, int? Ano, string? Genero, int? Jogadores, string? Cor,
     ArteJogo Arte, long TempoS, DateTimeOffset? UltimaVez, int Vezes, IReadOnlyList<long> Tags,
-    Identificacao Identificacao, bool TemAuto) : IJsonOnDeserialized
+    Identificacao Identificacao, bool TemAuto,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ResumoConquistas? Conquistas = null) : IJsonOnDeserialized
 {
     void IJsonOnDeserialized.OnDeserialized()
     {
@@ -59,6 +60,10 @@ public sealed record JogoResumo(
         if (Jogadores is < 1)
         {
             throw new JsonException("jogadores é um inteiro ≥ 1 ou null.");
+        }
+        if (Conquistas is { } c && (c.Total < 1 || c.Desbloqueadas < 0 || c.Desbloqueadas > c.Total))
+        {
+            throw new JsonException("Resumo de conquistas fora do intervalo.");
         }
     }
 }
