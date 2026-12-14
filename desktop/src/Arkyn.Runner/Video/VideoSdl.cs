@@ -75,9 +75,16 @@ internal sealed unsafe class VideoSdl : IDisposable
 
     public VideoOpenGl? OpenGl { get; private set; }
 
-    public void LigarOpenGl(Nucleo nucleo)
+    public void LigarOpenGl(Nucleo nucleo, bool openGl43)
     {
-        OpenGl = new VideoOpenGl(_janela, nucleo.PedidoOpenGl!.Value, nucleo.Av.Geometry);
+        var pedido = nucleo.PedidoOpenGl!.Value;
+        if (openGl43 && pedido.Tipo == ContextoHw.OpenGlCore &&
+            (pedido.VersaoMaior < 4 || (pedido.VersaoMaior == 4 && pedido.VersaoMenor < 3)))
+        {
+            pedido.VersaoMaior = 4;
+            pedido.VersaoMenor = 3;
+        }
+        OpenGl = new VideoOpenGl(_janela, pedido, nucleo.Av.Geometry);
         nucleo.LigarOpenGl(OpenGl);
     }
 

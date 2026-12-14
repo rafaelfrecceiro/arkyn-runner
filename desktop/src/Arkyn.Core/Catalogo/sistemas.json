@@ -5,7 +5,8 @@
     ".bin": "conteudo",
     ".cue": "conteudo",
     ".chd": "conteudo",
-    ".m3u": "conteudo"
+    ".m3u": "conteudo",
+    ".iso": "conteudo"
   },
   "sistemas": [
     {
@@ -314,6 +315,39 @@
       "screenscraperId": 57,
       "thumbnailsNome": "Sony - PlayStation",
       "dats": ["Sony - PlayStation"]
+    },
+    {
+      "id": "ps2",
+      "nome": "PlayStation 2",
+      "sigla": "PS2",
+      "cor": "sis-ps2",
+      "grupo": "moderno",
+      "extensoes": [".iso"],
+      "nucleo": {
+        "id": "pcsx2",
+        "nome": "ParaLLEl PS2",
+        "versao": "v2.0.0-e1e90795",
+        "licenca": "GPL-3.0",
+        "fonte": "https://github.com/libretro/parallel-ps2/tree/e1e90795019ab91c00b5d775d2242407ee6ad6ba",
+        "arquivo": "pcsx2_libretro.dll",
+        "url": "nucleos/pcsx2-2.0.0-e1e90795-b3f7acb6.zip",
+        "sha256": "460e89990b3b247c57ff0f9c2019034034c31e37e949694eee3fd157dad1f5b1",
+        "opcoes": {
+          "pcsx2_renderer": "Software (SW)",
+          "pcsx2_shared_memory_cards": "disabled"
+        }
+      },
+      "bios": [{
+        "arquivo": "pcsx2/bios/ps2-0230a-20080220.bin",
+        "md5": ["21038400dc633070a78ad53090c53017"],
+        "obrigatoria": true
+      }],
+      "recursos": { "rewind": false, "velocidades": [1, 2], "slots": 10 },
+      "entrada": { "analogico": true },
+      "imagem": { "padrao": { "proporcao": "nucleo", "escalaInteira": false, "filtro": "nitido" }, "sugerido": "crt" },
+      "screenscraperId": 58,
+      "thumbnailsNome": "Sony - PlayStation 2",
+      "dats": ["Sony - PlayStation 2"]
     },
     {
       "id": "psp",

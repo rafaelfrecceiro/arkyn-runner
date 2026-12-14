@@ -79,6 +79,9 @@ internal sealed record OpcoesJogo(
     /// <summary>(v10, T-159) <c>entrada.dispositivo</c>: o tipo de controle pedido ao núcleo na porta 1 (nulo = o padrão).</summary>
     public string? Dispositivo { get; init; }
 
+    /// <summary>Na bancada, pede OpenGL core 4.3 para núcleos que negociaram um contexto core anterior.</summary>
+    public bool OpenGl43 { get; init; }
+
     /// <summary>Opções do núcleo (<c>nucleo.opcoes</c> do pedido, §6.3).</summary>
     public IReadOnlyDictionary<string, string>? OpcoesNucleo { get; init; }
 

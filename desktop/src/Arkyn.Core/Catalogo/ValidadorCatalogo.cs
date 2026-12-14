@@ -177,6 +177,7 @@ public static partial class ValidadorCatalogo
         {
             SistemaId.Arcade => "fbneo/",
             SistemaId.Mame => "mame/bios/",
+            SistemaId.Ps2 => "pcsx2/bios/",
             _ => "",
         };
         return arquivo.StartsWith(prefixo, StringComparison.Ordinal)

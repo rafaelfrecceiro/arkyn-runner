@@ -48,7 +48,7 @@ public sealed class LeitorRom(CatalogoSistemas catalogo, IndiceIdentificacao? in
     /// pelo setor 0). 5 = normaliza cartuchos de N64 e identifica discos de PSP pelo PARAM.SFO. 6 = sets de arcade.
     /// </summary>
     public const int VersaoComArcade = 6;
-    public const int Versao = VersaoComArcade;
+    public const int Versao = 7; // ISO de PS2 pelo BOOT2 no SYSTEM.CNF.
 
     private readonly ZipArcade? _zipArcade = indice is null ? null : new ZipArcade(indice);
 
@@ -74,8 +74,9 @@ public sealed class LeitorRom(CatalogoSistemas catalogo, IndiceIdentificacao? in
                 ".cue" => LerCue(caminho),
                 ".m3u" => LerM3u(caminho),
                 ".chd" => LerChd(caminho),
-                ".iso" or ".cso" => Aceita(SistemaId.Psp, extensao)
-                    ? LeitorDiscoPsp.Ler(caminho, comprimido: extensao == ".cso")
+                ".iso" => LerIso(caminho),
+                ".cso" => Aceita(SistemaId.Psp, extensao)
+                    ? LeitorDiscoPsp.Ler(caminho, comprimido: true)
                     : ImpressaoRom.NaoEJogo,
                 _ => LerCartucho(caminho, extensao, ct),
             };
@@ -126,6 +127,22 @@ public sealed class LeitorRom(CatalogoSistemas catalogo, IndiceIdentificacao? in
             var varios when PadraoAmbiguo.TryGetValue(ext, out var padrao) && varios.Any(s => s.Id == padrao) => padrao,
             _ => null,
         };
+    }
+
+    private ImpressaoRom LerIso(string caminho)
+    {
+        if (Aceita(SistemaId.Ps2, ".iso"))
+        {
+            using var fluxo = Abrir(caminho);
+            if (LeitorIsoPs1.LerSerial(fluxo, "MODE1/2048", 0, "BOOT2") is { } serial)
+            {
+                return new ImpressaoRom(SistemaId.Ps2, null, fluxo.Length, serial);
+            }
+        }
+
+        return Aceita(SistemaId.Psp, ".iso")
+            ? LeitorDiscoPsp.Ler(caminho, comprimido: false)
+            : ImpressaoRom.NaoEJogo;
     }
 
     private ImpressaoRom LerCartucho(string caminho, string extensao, CancellationToken ct)

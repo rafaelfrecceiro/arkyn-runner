@@ -32,7 +32,10 @@ public static class LeitorIsoPs1
         return LerSerial(fluxo, faixa.Modo, faixa.InicioSetor);
     }
 
-    public static string? LerSerial(Stream imagem, string modo, long inicioSetor)
+    public static string? LerSerial(Stream imagem, string modo, long inicioSetor) =>
+        LerSerial(imagem, modo, inicioSetor, "BOOT");
+
+    internal static string? LerSerial(Stream imagem, string modo, long inicioSetor, string chaveBoot)
     {
         foreach (var formato in Formatos.OrderBy(f => f.Modo == modo ? 0 : 1))
         {
@@ -43,19 +46,21 @@ public static class LeitorIsoPs1
                 continue;
             }
             var texto = LerArquivo(descritor, leitor.Extensao, ["SYSTEM.CNF"], TetoSystemCnf);
-            return texto is null ? null : SerialDoBoot(Encoding.ASCII.GetString(texto));
+            return texto is null ? null : SerialDoBoot(Encoding.ASCII.GetString(texto), chaveBoot);
         }
         return null;
     }
 
     /// <summary>A linha <c>BOOT</c> do <c>SYSTEM.CNF</c> → serial normalizado. <c>cdrom:\SLUS_005.94;1</c> → <c>SLUS00594</c>.</summary>
-    public static string? SerialDoBoot(string systemCnf)
+    public static string? SerialDoBoot(string systemCnf) => SerialDoBoot(systemCnf, "BOOT");
+
+    private static string? SerialDoBoot(string systemCnf, string chaveBoot)
     {
         foreach (var bruta in systemCnf.Split('\n'))
         {
             var linha = bruta.Trim();
             var igual = linha.IndexOf('=');
-            if (igual < 0 || !linha[..igual].Trim().Equals("BOOT", StringComparison.OrdinalIgnoreCase))
+            if (igual < 0 || !linha[..igual].Trim().Equals(chaveBoot, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }

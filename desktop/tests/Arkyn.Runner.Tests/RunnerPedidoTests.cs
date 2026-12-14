@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Arkyn.Core.Catalogo;
+using Arkyn.Core.Identificacao;
 using Arkyn.Core.Contrato;
 using Arkyn.Core.Contrato.Pipe;
 using Arkyn.Core.Contrato.Ponte;
@@ -324,6 +326,53 @@ public sealed class RunnerPedidoTests : IDisposable
         Assert.Equal(0, codigo);
         Assert.Contains("Jogo carregado:", saida);
         Assert.Contains("---- Resumo ----", saida);
+    }
+
+
+    [FactComPs2]
+    public void Ps2_importa_bios_executa_o_disco_e_continua_pelo_autosave()
+    {
+        var insumos = Path.GetFullPath(Environment.GetEnvironmentVariable("ARKYN_PS2_TESTES")!);
+        var catalogo = LeitorCatalogo.Embutido.Catalogo;
+        var sistema = Assert.IsType<SistemaCatalogo>(catalogo.Sistema(SistemaId.Ps2));
+        var rom = Path.Combine(insumos, "cubes-demo.iso");
+        Assert.Equal(SistemaId.Ps2, new LeitorRom(catalogo).Ler(rom).Sistema);
+
+        var pastaBios = Path.Combine(_pasta, "bios");
+        var conferencia = new ConferenciaBios(new PastaBiosFixa(pastaBios));
+        Assert.NotNull(conferencia.PrimeiraFaltando(sistema));
+        new ImportadorBios(conferencia).Importar(sistema, Path.Combine(insumos, "bios.bin"));
+        Assert.Null(conferencia.PrimeiraFaltando(sistema));
+
+        var dll = Path.Combine(insumos, sistema.Nucleo.Arquivo);
+        var arquivo = Pedido(sistema.Id, dll, rom);
+        var pedido = LeitorPedido.Ler(arquivo) with
+        {
+            Nucleo = new NucleoPedido(dll, sistema.Nucleo.Versao, sistema.Nucleo.Opcoes),
+            Recursos = sistema.Recursos,
+        };
+        File.WriteAllText(arquivo, JsonSerializer.Serialize(pedido, JsonPonte.Opcoes));
+        var (codigo, saida) = Rodar(arquivo, segundos: 7);
+        Assert.True(codigo == 0, saida);
+        Assert.Contains("ELF (cdrom0:", saida);
+        Assert.Contains("Gravado: auto-save", saida);
+        Assert.NotEmpty(Directory.EnumerateFiles(pedido.Pastas.Saves, "*.ps2", SearchOption.AllDirectories));
+
+        File.WriteAllText(arquivo, JsonSerializer.Serialize(pedido with { CarregarAuto = true }, JsonPonte.Opcoes));
+        var (retomada, log) = Rodar(arquivo, segundos: 7);
+        Assert.True(retomada == 0, log);
+        Assert.Contains("Slot auto carregado", log);
+    }
+
+    private sealed class FactComPs2Attribute : FactAttribute
+    {
+        public FactComPs2Attribute()
+        {
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ARKYN_PS2_TESTES")))
+            {
+                Skip = "Aponte ARKYN_PS2_TESTES para a pasta de fixtures local do PS2.";
+            }
+        }
     }
 
     private string Pedido(SistemaId sistema, string nucleo, string rom, bool carregarAuto = false, int slots = 10, int volume = 0,

@@ -30,7 +30,7 @@ namespace Arkyn.Runner;
 /// inesperada (o Shell trata os dois como <c>EMULADOR_FALHOU</c>).
 /// Modos dos spikes, que ficam até a P-1, a P-3 e a P-6 fecharem (§15.4):
 /// <code>
-/// Arkyn.Runner --nucleo X_libretro.dll --rom jogo [--segundos N] [--janela] [--volume 0..100] [--auto-estado] [--log arquivo]
+/// Arkyn.Runner --nucleo X_libretro.dll --rom jogo [--segundos N] [--janela] [--volume 0..100] [--auto-estado] [--sistema-dir pasta] [--saves-dir pasta] [--opcoes a=1;b=2] [--log arquivo]
 ///              [--velocidade 12] [--acelerar-sempre] [--alternar-aceleracao S] [--sem-rewind] [--intervalo 1] [--chave 60] [--teto-mb 512]
 ///              [--rewind-aos S --segurar-rewind D [--repetir-rewind P]]
 /// Arkyn.Runner --teste-estado --nucleo X_libretro.dll --rom jogo [--quadros 300] [--log arquivo]
@@ -101,7 +101,7 @@ internal static class Program
             var rom = a.Texto("rom");
             if (dll is null || rom is null)
             {
-                Log.Erro("Uso: --pedido <arquivo.json> [--pipe nome] [--janela] [--segundos N] [--log arquivo] · ou --nucleo <dll> --rom <arquivo> [--teste-estado | --medir-rewind] [--segundos N] [--janela] [--volume 0..100] [--auto-estado] [--log arquivo] · ou --diagnostico [--janela] [--segundos N]");
+                Log.Erro("Uso: --pedido <arquivo.json> [--pipe nome] [--janela] [--segundos N] [--log arquivo] · ou --nucleo <dll> --rom <arquivo> [--teste-estado | --medir-rewind] [--segundos N] [--janela] [--volume 0..100] [--auto-estado] [--sistema-dir pasta] [--saves-dir pasta] [--opcoes a=1;b=2] [--log arquivo] · ou --diagnostico [--janela] [--segundos N]");
                 return CodigoUso;
             }
             if (!File.Exists(dll))
@@ -116,8 +116,8 @@ internal static class Program
             }
 
             var tmp = Path.Combine(Path.GetTempPath(), "Arkyn", "spike");
-            var pastaSistema = Directory.CreateDirectory(Path.Combine(tmp, "sistema")).FullName;
-            var pastaSaves = Directory.CreateDirectory(Path.Combine(tmp, "saves")).FullName;
+            var pastaSistema = Directory.CreateDirectory(a.Texto("sistema-dir") ?? Path.Combine(tmp, "sistema")).FullName;
+            var pastaSaves = Directory.CreateDirectory(a.Texto("saves-dir") ?? Path.Combine(tmp, "saves")).FullName;
             Log.Info($"Arkyn.Runner (spike) · log em {Log.Caminho}");
 
             if (a.Tem("teste-estado"))
@@ -159,6 +159,8 @@ internal static class Program
                 AnimacoesReduzidas = a.Tem("animacoes-reduzidas"),
                 FalharEntrada = a.Tem("falhar-entrada"),
                 Rewind = !a.Tem("sem-rewind"),
+                OpcoesNucleo = a.Opcoes("opcoes"),
+                OpenGl43 = a.Tem("opengl-43"),
                 IntervaloRewind = Math.Max(1, a.Inteiro("intervalo") ?? 1),
                 CapturasPorChave = Math.Max(1, a.Inteiro("chave") ?? 60),
                 TetoRewindBytes = (a.Inteiro("teto-mb") ?? 512) * 1024L * 1024,
@@ -304,7 +306,7 @@ internal sealed class Argumentos
     public int? Inteiro(string chave) =>
         int.TryParse(Texto(chave), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
 
-    /// <summary><c>--opcoes "a=1;b=2"</c> do modo de medição (T-174): as opções do núcleo, como no <c>nucleo.opcoes</c>.</summary>
+    /// <summary><c>--opcoes "a=1;b=2"</c> nos modos de bancada: as opções do núcleo, como no <c>nucleo.opcoes</c>.</summary>
     public Dictionary<string, string>? Opcoes(string chave) =>
         Texto(chave) is not { } texto || string.IsNullOrWhiteSpace(texto)
             ? null

@@ -69,7 +69,7 @@ internal sealed class JogoCarregado : IDisposable
             {
                 var (largura, altura) = LacoJogo.TamanhoJanela();
                 video = new VideoSdl(o.TelaCheia, largura, altura, escondida: true, openGl: true);
-                video.LigarOpenGl(nucleo);
+                video.LigarOpenGl(nucleo, o.OpenGl43);
             }
             // T-117: os discos do .m3u, antes dos slots, que gravam e restauram o disco.
             var discos = DiscosJogo.Criar(nucleo.Discos, nucleo.CaminhoJogo);
@@ -87,7 +87,7 @@ internal sealed class JogoCarregado : IDisposable
                 slots = new SlotsJogo(new RepositorioSlots(sp.Pasta, sp.Quantidade, identidade), gravador, new FonteEstadoNucleo(nucleo),
                     () => sp.TempoS + (long)relogio.Elapsed.TotalSeconds, discos);
                 // Continuar (§7.2 carregarAuto): ainda antes da janela, para o código 15 sair sem piscar a tela.
-                if (sp.CarregarAuto && !CarregarAuto(slots))
+                if (sp.CarregarAuto && !CarregarAuto(slots, sp.Sistema == SistemaId.Ps2 ? nucleo : null))
                 {
                     return CodigoSaidaRunner.SaveIncompativel;
                 }
@@ -146,13 +146,15 @@ internal sealed class JogoCarregado : IDisposable
     /// <c>carregarAuto</c> do pedido: sem auto-save, o jogo começa do início (aviso no log); auto-save que não abre
     /// neste núcleo = falso (código 15). O auto incompatível fica intacto: o Runner sai antes do laço, sem auto-save.
     /// </summary>
-    private static bool CarregarAuto(SlotsJogo slots)
+    private static bool CarregarAuto(SlotsJogo slots, Nucleo? ps2)
     {
         if (slots.Repositorio.Quantidade == 0 || slots.Repositorio.Ler(NumeroSlot.Auto) is null)
         {
             Log.Aviso("carregarAuto pedido, mas o jogo não tem auto-save: começa do início.");
             return true;
         }
+        // O ParaLLEl PS2 escolhe o renderizador no primeiro retro_run. O estado gráfico precisa dele.
+        ps2?.Rodar();
         if (slots.Carregar(NumeroSlot.Auto) is { } erro)
         {
             Log.Erro($"Auto-save incompatível ({erro.Codigo}): {erro.Message}");
