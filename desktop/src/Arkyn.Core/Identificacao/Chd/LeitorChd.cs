@@ -16,15 +16,14 @@ internal sealed record FaixaChd(string Modo, int BytesPorSetor, long Quadros, lo
 public sealed record DiscoSegaCd(string? Serial);
 
 /// <summary>
-/// Serial de PS1 dentro de um <c>.chd</c> (T-115, O2-E6a): abre o CHD v5 (<see cref="ArquivoChd"/>), acha a
-/// trilha 1 nos metadados (<c>CHT2</c>, ou <c>CHTR</c> nos CHDs antigos) e lê o <c>SYSTEM.CNF</c> como no
-/// <c>.cue</c>, pelo <see cref="LeitorIsoPs1"/>. Só leitura (RN-04).
+/// Lê o serial de PlayStation no <c>SYSTEM.CNF</c> de um CHD v5. Em CDs, usa a primeira faixa de dados indicada
+/// pelos metadados <c>CHT2</c> ou <c>CHTR</c>. Em DVDs de PS2, usa os setores de 2048 bytes.
 /// </summary>
 public static partial class LeitorChd
 {
     /// <summary>
     /// Serial normalizado (<c>SLUS00594</c>), ou null quando o CHD não tem <c>SYSTEM.CNF</c> legível, está
-    /// corrompido ou usa o que este leitor não lê (versão 3/4, CHD com pai, setores em FLAC). Erro de E/S ao abrir o
+    /// corrompido ou usa o que este leitor não lê (versão 3/4 ou CHD com pai). Erro de E/S ao abrir o
     /// arquivo (preso, sem permissão) sobe, como no resto da varredura.
     /// </summary>
     public static string? LerSerial(string caminho)
@@ -34,21 +33,38 @@ public static partial class LeitorChd
     }
 
     /// <inheritdoc cref="LerSerial(string)"/>
-    public static string? LerSerial(Stream fluxo)
+    public static string? LerSerial(Stream fluxo) => LerPlayStation(fluxo, permitePs2: false).Serial;
+
+    internal static (bool Ps2, string? Serial) LerPlayStation(string caminho, bool permitePs2)
+    {
+        using var fluxo = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.RandomAccess);
+        return LerPlayStation(fluxo, permitePs2);
+    }
+
+    private static (bool Ps2, string? Serial) LerPlayStation(Stream fluxo, bool permitePs2)
     {
         try
         {
             var chd = ArquivoChd.Abrir(fluxo);
-            if (PrimeiraFaixa(chd) is not { } faixa)
+            const int setorDvd = 2048;
+            var dvd = chd.BytesPorUnidade == setorDvd;
+            var faixa = permitePs2 && dvd
+                ? new FaixaChd("MODE1/2048", setorDvd, chd.BytesLogicos / setorDvd, 0)
+                : PrimeiraFaixa(chd);
+            if (faixa is null)
             {
-                return null;
+                return default;
             }
             using var vista = new VistaFaixa(chd, faixa);
-            return LeitorIsoPs1.LerSerial(vista, faixa.Modo, faixa.InicioSetor);
+            if (permitePs2 && LeitorIsoPs1.LerSerial(vista, faixa.Modo, faixa.InicioSetor, "BOOT2") is { } serial)
+            {
+                return (true, serial);
+            }
+            return (false, dvd ? null : LeitorIsoPs1.LerSerial(vista, faixa.Modo, faixa.InicioSetor));
         }
         catch (Exception e) when (ArquivoRuim(e))
         {
-            return null;
+            return default;
         }
     }
 
@@ -131,7 +147,7 @@ public static partial class LeitorChd
     /// <summary>A faixa como um <c>.bin</c>: setores de <see cref="FaixaChd.BytesPorSetor"/> seguidos, sem o subcódigo.</summary>
     private sealed class VistaFaixa(ArquivoChd chd, FaixaChd faixa) : Stream
     {
-        private readonly long _quadros = Math.Min(faixa.Quadros, chd.BytesLogicos / ArquivoChd.BytesPorQuadro);
+        private readonly long _quadros = Math.Min(faixa.Quadros, chd.BytesLogicos / chd.BytesPorUnidade);
         private long _posicao;
 
         public override bool CanRead => true;
@@ -158,7 +174,7 @@ public static partial class LeitorChd
                 var quadro = _posicao / faixa.BytesPorSetor;
                 var dentro = (int)(_posicao % faixa.BytesPorSetor);
                 var parte = (int)Math.Min(buffer.Length - lidos, faixa.BytesPorSetor - dentro);
-                chd.Ler((quadro * ArquivoChd.BytesPorQuadro) + dentro, buffer.Slice(lidos, parte));
+                chd.Ler((quadro * chd.BytesPorUnidade) + dentro, buffer.Slice(lidos, parte));
                 lidos += parte;
                 _posicao += parte;
             }

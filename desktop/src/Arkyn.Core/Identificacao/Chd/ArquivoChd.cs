@@ -12,8 +12,8 @@ namespace Arkyn.Core.Identificacao.Chd;
 
 /// <summary>
 /// Um arquivo CHD v5 (o formato do <c>chdman</c> do MAME), só para leitura: cabeçalho, mapa, hunks e metadados.
-/// Codecs aceitos: os de CD que guardam dado (<c>cdlz</c>, <c>cdzl</c>, <c>cdzs</c>) e hunk sem compressão. O
-/// <c>cdfl</c> (FLAC, escolhido pelo <c>chdman</c> para faixas de áudio), as versões 3 e 4 e os CHDs com pai
+/// Lê hunks sem compressão, os codecs de CD <c>cdlz</c>, <c>cdzl</c>, <c>cdzs</c>, <c>cdfl</c> e os de DVD
+/// <c>lzma</c>, <c>zlib</c>, <c>zstd</c>, <c>huff</c> e <c>flac</c>. As versões 3 e 4 e os CHDs com pai
 /// (delta) dão <see cref="NotSupportedException"/>. O subcódigo não é descomprimido (a identificação não usa) e o
 /// ECC dos setores não é refeito: os 2048 bytes de dado de cada setor chegam intactos.
 /// </summary>
@@ -28,6 +28,12 @@ internal sealed class ArquivoChd
     private const int TetoMetadados = 4096;
     private const int TetoSaltosProprio = 64;
 
+    private const uint CodecFlac = 0x666C6163; // flac
+    private const uint CodecHuff = 0x68756666; // huff
+    private const uint CodecLzma = 0x6C7A6D61; // lzma
+    private const uint CodecZlib = 0x7A6C6962; // zlib
+    private const uint CodecZstd = 0x7A737464; // zstd
+    private const uint CodecCdFlac = 0x6364666C; // cdfl
     private const uint CodecCdLzma = 0x63646C7A; // cdlz
     private const uint CodecCdZlib = 0x63647A6C; // cdzl
     private const uint CodecCdZstd = 0x63647A73; // cdzs
@@ -40,7 +46,7 @@ internal sealed class ArquivoChd
     private int _hunkEmCache = -1;
     private byte[]? _cache;
 
-    private ArquivoChd(Stream arquivo, uint[] codecs, byte[] mapa, long metadados, uint bytesPorHunk, long bytesLogicos)
+    private ArquivoChd(Stream arquivo, uint[] codecs, byte[] mapa, long metadados, uint bytesPorHunk, uint bytesPorUnidade, long bytesLogicos)
     {
         _arquivo = arquivo;
         _codecs = codecs;
@@ -48,11 +54,14 @@ internal sealed class ArquivoChd
         _comprimido = codecs[0] != 0;
         _deslocamentoMetadados = metadados;
         BytesPorHunk = (int)bytesPorHunk;
+        BytesPorUnidade = bytesPorUnidade;
         BytesLogicos = bytesLogicos;
         Hunks = (int)((bytesLogicos + bytesPorHunk - 1) / bytesPorHunk);
     }
 
     public int BytesPorHunk { get; }
+
+    public uint BytesPorUnidade { get; }
 
     public long BytesLogicos { get; }
 
@@ -119,7 +128,7 @@ internal sealed class ArquivoChd
             arquivo.ReadExactly(comprimido);
             mapa = MapaChd.Descomprimir(cabecalhoMapa, comprimido, (int)hunks, bytesPorHunk, bytesPorUnidade);
         }
-        return new ArquivoChd(arquivo, codecs, mapa, deslocamentoMetadados, bytesPorHunk, bytesLogicos);
+        return new ArquivoChd(arquivo, codecs, mapa, deslocamentoMetadados, bytesPorHunk, bytesPorUnidade, bytesLogicos);
     }
 
     /// <summary>Os metadados em ordem: etiqueta de 4 letras (<c>CHT2</c>...) e os bytes.</summary>
@@ -266,7 +275,27 @@ internal sealed class ArquivoChd
     /// </summary>
     private byte[] Descomprimir(uint codec, byte[] origem)
     {
-        if (codec is not (CodecCdLzma or CodecCdZlib or CodecCdZstd))
+        if (codec == CodecFlac)
+        {
+            if (origem.Length < 2 || origem[0] is not ((byte)'B' or (byte)'L'))
+            {
+                throw new InvalidDataException("CHD: ordem de bytes FLAC inválida.");
+            }
+            return FlacChd.Descomprimir(origem[1..], BytesPorHunk, bigEndian: origem[0] == 'B');
+        }
+        if (codec == CodecHuff)
+        {
+            return HuffmanChd.Descomprimir(origem, BytesPorHunk);
+        }
+        if (codec is CodecLzma or CodecZlib or CodecZstd)
+        {
+            var bruto = new byte[BytesPorHunk];
+            using var entrada = new MemoryStream(origem, writable: false);
+            using var descompressor = Descompressor(codec, entrada, origem.Length, bruto.Length);
+            descompressor.ReadExactly(bruto);
+            return bruto;
+        }
+        if (codec is not (CodecCdLzma or CodecCdZlib or CodecCdZstd or CodecCdFlac))
         {
             throw new NotSupportedException($"CHD: codec {Fourcc(codec)} não lido.");
         }
@@ -275,6 +304,11 @@ internal sealed class ArquivoChd
             throw new InvalidDataException("CHD: hunk de CD que não é múltiplo do quadro.");
         }
         var quadros = BytesPorHunk / BytesPorQuadro;
+        if (codec == CodecCdFlac)
+        {
+            // O FLAC guarda os setores em ordem big-endian; o subcódigo comprimido que vem depois só interessa ao emulador.
+            return IntercalarSetores(FlacChd.Descomprimir(origem, quadros * BytesSetorBruto, bigEndian: true), quadros);
+        }
         var bytesTamanho = BytesPorHunk < 65536 ? 2 : 3;
         var bytesEcc = (quadros + 7) / 8;
         var bytesCabecalho = bytesEcc + bytesTamanho;
@@ -299,6 +333,11 @@ internal sealed class ArquivoChd
             descompressor.ReadExactly(setores);
         }
 
+        return IntercalarSetores(setores, quadros);
+    }
+
+    private byte[] IntercalarSetores(byte[] setores, int quadros)
+    {
         var hunk = new byte[BytesPorHunk];
         for (var q = 0; q < quadros; q++)
         {
@@ -309,8 +348,8 @@ internal sealed class ArquivoChd
 
     private static Stream Descompressor(uint codec, MemoryStream entrada, int tamanhoEntrada, int tamanhoSaida) => codec switch
     {
-        CodecCdLzma => LzmaStream.Create(PropriedadesLzma((uint)tamanhoSaida), entrada, tamanhoEntrada, tamanhoSaida, leaveOpen: true),
-        CodecCdZlib => new DeflateStream(entrada, CompressionMode.Decompress, leaveOpen: true),
+        CodecCdLzma or CodecLzma => LzmaStream.Create(PropriedadesLzma((uint)tamanhoSaida), entrada, tamanhoEntrada, tamanhoSaida, leaveOpen: true),
+        CodecCdZlib or CodecZlib => new DeflateStream(entrada, CompressionMode.Decompress, leaveOpen: true),
         _ => new DecompressionStream(entrada, 0, false, true),
     };
 

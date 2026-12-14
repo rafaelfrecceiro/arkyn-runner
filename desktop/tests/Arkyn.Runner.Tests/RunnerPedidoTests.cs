@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
@@ -348,7 +349,7 @@ public sealed class RunnerPedidoTests : IDisposable
         var arquivo = Pedido(sistema.Id, dll, rom);
         var pedido = LeitorPedido.Ler(arquivo) with
         {
-            Nucleo = new NucleoPedido(dll, sistema.Nucleo.Versao, sistema.Nucleo.Opcoes),
+            Nucleo = new NucleoPedido(dll, sistema.Nucleo.Versao, sistema.Nucleo.Opcoes, sistema.Nucleo.Salvos),
             Recursos = sistema.Recursos,
         };
         File.WriteAllText(arquivo, JsonSerializer.Serialize(pedido, JsonPonte.Opcoes));
@@ -356,12 +357,56 @@ public sealed class RunnerPedidoTests : IDisposable
         Assert.True(codigo == 0, saida);
         Assert.Contains("ELF (cdrom0:", saida);
         Assert.Contains("Gravado: auto-save", saida);
-        Assert.NotEmpty(Directory.EnumerateFiles(pedido.Pastas.Saves, "*.ps2", SearchOption.AllDirectories));
+        var cartao = Assert.Single(sistema.Nucleo.Salvos!);
+        Assert.Equal(8650752, new FileInfo(Path.Combine(pedido.Pastas.Saves, cartao.Nome)).Length);
 
-        File.WriteAllText(arquivo, JsonSerializer.Serialize(pedido with { CarregarAuto = true }, JsonPonte.Opcoes));
+        var chd = Path.Combine(insumos, "cubes-demo.chd");
+        if (!File.Exists(chd))
+        {
+            chd = Path.Combine(_pasta, "demo-no-ally.chd");
+            CriarChdDvdSemCompressao(rom, chd);
+        }
+        var leitor = new LeitorRom(catalogo);
+        var discoChd = leitor.Ler(chd);
+        Assert.Equal((SistemaId.Ps2, leitor.Ler(rom).Serial), (discoChd.Sistema, discoChd.Serial));
+        pedido = pedido with { Jogo = pedido.Jogo with { Caminho = chd }, CarregarAuto = true };
+        File.WriteAllText(arquivo, JsonSerializer.Serialize(pedido, JsonPonte.Opcoes));
         var (retomada, log) = Rodar(arquivo, segundos: 7);
         Assert.True(retomada == 0, log);
         Assert.Contains("Slot auto carregado", log);
+        Assert.Contains($"{cartao.Nome} entregue ao núcleo como {Path.GetFileNameWithoutExtension(chd)}.ps2", log);
+    }
+
+    private static void CriarChdDvdSemCompressao(string iso, string chd)
+    {
+        const uint setor = 2048;
+        const uint hunk = 4096;
+        var dados = File.ReadAllBytes(iso);
+        var hunks = (uint)((dados.Length + hunk - 1) / hunk);
+        var cabecalho = new byte[124];
+        "MComprHD"u8.CopyTo(cabecalho);
+        BinaryPrimitives.WriteUInt32BigEndian(cabecalho.AsSpan(8), (uint)cabecalho.Length);
+        BinaryPrimitives.WriteUInt32BigEndian(cabecalho.AsSpan(12), 5);
+        BinaryPrimitives.WriteUInt64BigEndian(cabecalho.AsSpan(32), (ulong)dados.Length);
+        BinaryPrimitives.WriteUInt64BigEndian(cabecalho.AsSpan(40), (ulong)cabecalho.Length);
+        var metadados = (uint)cabecalho.Length + (4 * hunks);
+        BinaryPrimitives.WriteUInt64BigEndian(cabecalho.AsSpan(48), metadados);
+        BinaryPrimitives.WriteUInt32BigEndian(cabecalho.AsSpan(56), hunk);
+        BinaryPrimitives.WriteUInt32BigEndian(cabecalho.AsSpan(60), setor);
+        var primeiroBloco = (metadados + 17 + hunk - 1) / hunk;
+
+        using var fluxo = File.Create(chd);
+        fluxo.Write(cabecalho);
+        Span<byte> entrada = stackalloc byte[4];
+        for (var i = 0u; i < hunks; i++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(entrada, primeiroBloco + i);
+            fluxo.Write(entrada);
+        }
+        fluxo.Write("DVD \x01\0\0\x01\0\0\0\0\0\0\0\0\0"u8);
+        fluxo.Position = primeiroBloco * hunk;
+        fluxo.Write(dados);
+        fluxo.SetLength((primeiroBloco + hunks) * hunk);
     }
 
     private sealed class FactComPs2Attribute : FactAttribute

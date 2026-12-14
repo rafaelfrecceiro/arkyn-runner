@@ -204,6 +204,8 @@ internal sealed class LeitorBits(byte[] dados)
         _bits -= quantos;
     }
 
+    public void AlinharByte() => Remover(_bits & 7);
+
     public uint Ler(int quantos)
     {
         var valor = Espiar(quantos);
@@ -220,10 +222,13 @@ internal sealed class HuffmanChd
 {
     private const int Simbolos = 16;
     private const int MaxBits = 8;
-    private readonly ushort[] _tabela = new ushort[1 << MaxBits];
+    private readonly int _maxBits;
+    private readonly ushort[] _tabela;
 
-    private HuffmanChd()
+    private HuffmanChd(int maxBits)
     {
+        _maxBits = maxBits;
+        _tabela = new ushort[1 << maxBits];
     }
 
     public static HuffmanChd ImportarRle(LeitorBits bits)
@@ -256,15 +261,78 @@ internal sealed class HuffmanChd
             }
         }
 
-        var huffman = new HuffmanChd();
-        var codigos = CodigosCanonicos(comprimentos);
-        for (var s = 0; s < Simbolos; s++)
+        if (bits.Estourou)
+        {
+            throw new InvalidDataException("CHD: mapa truncado.");
+        }
+        return Criar(comprimentos, MaxBits);
+    }
+
+    public static byte[] Descomprimir(byte[] dados, int tamanho)
+    {
+        var bits = new LeitorBits(dados);
+        var comprimentos = new int[24];
+        comprimentos[0] = (int)bits.Ler(3);
+        var inicio = (int)bits.Ler(3) + 1;
+        for (var i = inicio; i < comprimentos.Length; i++)
+        {
+            var comprimento = (int)bits.Ler(3);
+            if (comprimento == 7)
+            {
+                break;
+            }
+            comprimentos[i] = comprimento;
+        }
+
+        var arvore = Criar(comprimentos, 6);
+        var principal = new int[256];
+        var anterior = 0;
+        for (var i = 0; i < principal.Length;)
+        {
+            var simbolo = arvore.Decodificar(bits);
+            if (simbolo != 0)
+            {
+                anterior = simbolo - 1;
+                principal[i++] = anterior;
+                continue;
+            }
+            var quantidade = (int)bits.Ler(3) + 2;
+            if (quantidade == 9)
+            {
+                quantidade += (int)bits.Ler(8);
+            }
+            if (quantidade > principal.Length - i)
+            {
+                throw new InvalidDataException("CHD: repetição Huffman além da árvore.");
+            }
+            principal.AsSpan(i, quantidade).Fill(anterior);
+            i += quantidade;
+        }
+
+        var decodificador = Criar(principal, 16);
+        var resultado = new byte[tamanho];
+        for (var i = 0; i < resultado.Length; i++)
+        {
+            resultado[i] = (byte)decodificador.Decodificar(bits);
+        }
+        if (bits.Estourou)
+        {
+            throw new InvalidDataException("CHD: hunk Huffman truncado.");
+        }
+        return resultado;
+    }
+
+    private static HuffmanChd Criar(int[] comprimentos, int maxBits)
+    {
+        var huffman = new HuffmanChd(maxBits);
+        var codigos = CodigosCanonicos(comprimentos, maxBits);
+        for (var s = 0; s < comprimentos.Length; s++)
         {
             if (comprimentos[s] == 0)
             {
                 continue;
             }
-            var deslocamento = MaxBits - comprimentos[s];
+            var deslocamento = maxBits - comprimentos[s];
             var valor = (ushort)((s << 5) | comprimentos[s]);
             var inicio = (int)codigos[s] << deslocamento;
             var fim = ((int)(codigos[s] + 1) << deslocamento) - 1;
@@ -273,27 +341,27 @@ internal sealed class HuffmanChd
                 huffman._tabela[i] = valor;
             }
         }
-        if (bits.Estourou)
-        {
-            throw new InvalidDataException("CHD: mapa truncado.");
-        }
         return huffman;
     }
 
     public int Decodificar(LeitorBits bits)
     {
-        var entrada = _tabela[bits.Espiar(MaxBits)];
+        var entrada = _tabela[bits.Espiar(_maxBits)];
+        if (entrada == 0)
+        {
+            throw new InvalidDataException("CHD: símbolo Huffman inválido.");
+        }
         bits.Remover(entrada & 0x1F);
         return entrada >> 5;
     }
 
     /// <summary>O <c>huffman_assign_canonical_codes</c>: a árvore tem de ser completa, senão é arquivo inválido.</summary>
-    internal static uint[] CodigosCanonicos(IReadOnlyList<int> comprimentos)
+    internal static uint[] CodigosCanonicos(IReadOnlyList<int> comprimentos, int maxBits = MaxBits)
     {
         var histograma = new uint[33];
         foreach (var c in comprimentos)
         {
-            if (c > MaxBits)
+            if (c > maxBits)
             {
                 throw new InvalidDataException("CHD: código Huffman longo demais.");
             }

@@ -322,7 +322,7 @@
       "sigla": "PS2",
       "cor": "sis-ps2",
       "grupo": "moderno",
-      "extensoes": [".iso"],
+      "extensoes": [".iso", ".chd"],
       "nucleo": {
         "id": "pcsx2",
         "nome": "ParaLLEl PS2",
@@ -335,7 +335,8 @@
         "opcoes": {
           "pcsx2_renderer": "Software (SW)",
           "pcsx2_shared_memory_cards": "disabled"
-        }
+        },
+        "salvos": [{ "padrao": "*.ps2", "nome": "cartao.ps2" }]
       },
       "bios": [{
         "arquivo": "pcsx2/bios/ps2-0230a-20080220.bin",

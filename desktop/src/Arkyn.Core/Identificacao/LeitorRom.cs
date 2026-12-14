@@ -48,7 +48,8 @@ public sealed class LeitorRom(CatalogoSistemas catalogo, IndiceIdentificacao? in
     /// pelo setor 0). 5 = normaliza cartuchos de N64 e identifica discos de PSP pelo PARAM.SFO. 6 = sets de arcade.
     /// </summary>
     public const int VersaoComArcade = 6;
-    public const int Versao = 7; // ISO de PS2 pelo BOOT2 no SYSTEM.CNF.
+    public const int VersaoComChdPs2 = 8;
+    public const int Versao = VersaoComChdPs2;
 
     private readonly ZipArcade? _zipArcade = indice is null ? null : new ZipArcade(indice);
 
@@ -259,7 +260,8 @@ public sealed class LeitorRom(CatalogoSistemas catalogo, IndiceIdentificacao? in
         {
             return new ImpressaoRom(SistemaId.Segacd, null, tamanho, segaCd.Serial);
         }
-        return new ImpressaoRom(sistema, null, tamanho, LeitorChd.LerSerial(caminho));
+        var (ps2, serial) = LeitorChd.LerPlayStation(caminho, Aceita(SistemaId.Ps2, ".chd"));
+        return new ImpressaoRom(ps2 ? SistemaId.Ps2 : sistema, null, tamanho, serial);
     }
 
     /// <summary>O jogo do <c>.m3u</c> é o primeiro disco: o serial e o tamanho vêm dele.</summary>
