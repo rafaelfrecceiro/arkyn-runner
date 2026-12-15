@@ -154,25 +154,33 @@ internal static partial class GeradorIndice
             CREATE TABLE set_arcade (
                 base INTEGER NOT NULL, nome TEXT COLLATE NOCASE NOT NULL, descricao TEXT NOT NULL,
                 ano TEXT, fabricante TEXT, cloneof TEXT, romof TEXT, rotacao INTEGER, vertical INTEGER,
-                salva_estado INTEGER, crcs BLOB NOT NULL, tipo INTEGER NOT NULL, PRIMARY KEY (base, nome)
+                salva_estado INTEGER, crcs BLOB NOT NULL, tipo INTEGER NOT NULL, crcs_dispositivo BLOB,
+                PRIMARY KEY (base, nome)
             ) WITHOUT ROWID;
             """;
         tabela.ExecuteNonQuery();
 
+        // (B-117, sets_arcade 3) crcs_dispositivo: as ROMs dos device_ref do set; NULL quando não há nenhuma.
         using var inserir = Comando(conexao, tx, """
             INSERT INTO set_arcade
-                (base, nome, descricao, ano, fabricante, cloneof, romof, rotacao, vertical, salva_estado, crcs, tipo)
-                VALUES ($base, $nome, $descricao, $ano, $fabricante, $cloneof, $romof, $rotacao, $vertical, $salva, $crcs, $tipo)
-            """, "$base", "$nome", "$descricao", "$ano", "$fabricante", "$cloneof", "$romof", "$rotacao", "$vertical", "$salva", "$crcs", "$tipo");
+                (base, nome, descricao, ano, fabricante, cloneof, romof, rotacao, vertical, salva_estado, crcs, tipo, crcs_dispositivo)
+                VALUES ($base, $nome, $descricao, $ano, $fabricante, $cloneof, $romof, $rotacao, $vertical, $salva, $crcs, $tipo, $dispositivo)
+            """, "$base", "$nome", "$descricao", "$ano", "$fabricante", "$cloneof", "$romof", "$rotacao", "$vertical", "$salva", "$crcs", "$tipo", "$dispositivo");
         foreach (var set in sets)
         {
-            var crcs = new byte[set.Crcs.Count * sizeof(uint)];
-            for (var i = 0; i < set.Crcs.Count; i++)
-            {
-                BinaryPrimitives.WriteUInt32LittleEndian(crcs.AsSpan(i * sizeof(uint)), set.Crcs[i]);
-            }
             Rodar(inserir, (int)set.Base, set.Nome, set.Descricao, set.Ano, FabricanteSemContato(set.Fabricante), set.CloneOf, set.RomOf,
-                set.Rotacao, set.Vertical, set.SalvaEstado, crcs, (int)set.Tipo);
+                set.Rotacao, set.Vertical, set.SalvaEstado, Bytes(set.Crcs), (int)set.Tipo,
+                set.CrcsDispositivo.Count == 0 ? null : Bytes(set.CrcsDispositivo));
+        }
+
+        static byte[] Bytes(IReadOnlyList<uint> crcs)
+        {
+            var bytes = new byte[crcs.Count * sizeof(uint)];
+            for (var i = 0; i < crcs.Count; i++)
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(i * sizeof(uint)), crcs[i]);
+            }
+            return bytes;
         }
     }
 

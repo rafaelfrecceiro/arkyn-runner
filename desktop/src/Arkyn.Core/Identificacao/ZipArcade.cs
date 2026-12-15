@@ -19,8 +19,11 @@ internal sealed class ZipArcade(IndiceIdentificacao indice)
 
         var entradas = zip.Entries.Where(e => e.Length > 0 && !e.FullName.EndsWith('/')
             && Path.GetExtension(e.Name).ToLowerInvariant() is not (".txt" or ".nfo" or ".diz")).ToArray();
-        var validoFbneo = Confere(fbneo, entradas, ct);
-        var validoMame = Confere(mameSet, entradas, ct);
+        // (B-117) ROMs de dispositivo (o dl-1425.bin do QSound) vêm junto nos ZIPs non-merged. O FBNeo ignora arquivos
+        // extras e o DAT dele não lista dispositivos: ali valem os do set MAME de mesmo nome.
+        var dispositivosMame = (mameSet ?? (fbneo is null ? null : indice.LerSetArcade(BaseArcade.Mame, nome)))?.CrcsDispositivo ?? [];
+        var validoFbneo = Confere(fbneo, [.. fbneo?.CrcsDispositivo ?? [], .. dispositivosMame], entradas, ct);
+        var validoMame = Confere(mameSet, [.. dispositivosMame], entradas, ct);
         if (validoFbneo || validoMame)
         {
             var set = Escolher(validoFbneo ? fbneo : null, validoMame ? mameSet : null, caminho)!;
@@ -33,7 +36,9 @@ internal sealed class ZipArcade(IndiceIdentificacao indice)
         return conhecido is null ? ImpressaoRom.NaoEJogo : new ImpressaoRom(Sistema(conhecido.Base), null, 0, null);
     }
 
-    private bool Confere(SetArcade? set, IReadOnlyList<ZipArchiveEntry> entradas, CancellationToken ct)
+    /// <param name="dispositivos">CRCs tolerados por serem de ROM de dispositivo do set. Nunca bastam sozinhos: o ZIP
+    /// precisa de pelo menos uma ROM do próprio set.</param>
+    private bool Confere(SetArcade? set, HashSet<uint> dispositivos, IReadOnlyList<ZipArchiveEntry> entradas, CancellationToken ct)
     {
         if (set is not { Tipo: TipoSetArcade.Jogo } || entradas.Count == 0)
         {
@@ -50,6 +55,10 @@ internal sealed class ZipArcade(IndiceIdentificacao indice)
             if (crcs.Contains(entrada.Crc32))
             {
                 encontrouRomDoSet = true;
+                continue;
+            }
+            if (dispositivos.Contains(entrada.Crc32))
+            {
                 continue;
             }
 

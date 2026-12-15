@@ -6,10 +6,68 @@ using Arkyn.Core.Identificacao;
 
 namespace Arkyn.Dats;
 
-/// <summary>Lê o DAT XML do FBNeo ou a saída de <c>mame -listxml</c>, um set por vez.</summary>
+/// <summary>Lê o DAT XML do FBNeo ou a saída de <c>mame -listxml</c>.</summary>
+/// <remarks>
+/// (B-117) O <c>-listxml</c> moderno põe as ROMs de dispositivo (o <c>dl-1425.bin</c> do QSound, por exemplo) na
+/// <c>machine</c> do dispositivo, e o jogo só traz um <c>&lt;device_ref name=...&gt;</c>. Um ZIP non-merged traz essas
+/// ROMs junto, por isso cada set ganha <see cref="SetArcade.CrcsDispositivo"/>: os CRCs dos dispositivos que ele
+/// referencia, resolvidos recursivamente, sem os que já são do próprio set. Para isso a leitura guarda todas as
+/// máquinas antes de devolver a primeira.
+/// </remarks>
 internal static class LeitorArcade
 {
     public static IEnumerable<SetArcade> Ler(Stream fonte, BaseArcade baseArcade)
+    {
+        var lidos = LerMaquinas(fonte, baseArcade).ToList();
+        var porNome = new Dictionary<string, (SetArcade Set, string[] Dispositivos)>(StringComparer.Ordinal);
+        foreach (var lido in lidos)
+        {
+            porNome.TryAdd(lido.Set.Nome, lido);
+        }
+
+        var resolvidos = new Dictionary<string, SortedSet<uint>>(StringComparer.Ordinal);
+        foreach (var (set, dispositivos) in lidos)
+        {
+            if (dispositivos.Length == 0)
+            {
+                yield return set;
+                continue;
+            }
+
+            var crcs = new SortedSet<uint>();
+            foreach (var dispositivo in dispositivos)
+            {
+                crcs.UnionWith(RomsDoDispositivo(dispositivo, porNome, resolvidos, []));
+            }
+            crcs.ExceptWith(set.Crcs);
+            yield return crcs.Count == 0 ? set : set with { CrcsDispositivo = [.. crcs] };
+        }
+    }
+
+    /// <summary>As ROMs de um dispositivo e dos dispositivos que ele referencia (memorizadas; ciclo não entra duas vezes).</summary>
+    private static SortedSet<uint> RomsDoDispositivo(string nome, Dictionary<string, (SetArcade Set, string[] Dispositivos)> porNome,
+        Dictionary<string, SortedSet<uint>> resolvidos, HashSet<string> emCurso)
+    {
+        if (resolvidos.TryGetValue(nome, out var pronto))
+        {
+            return pronto;
+        }
+        if (!porNome.TryGetValue(nome, out var maquina) || !emCurso.Add(nome))
+        {
+            return [];
+        }
+
+        var crcs = new SortedSet<uint>(maquina.Set.Crcs);
+        foreach (var filho in maquina.Dispositivos)
+        {
+            crcs.UnionWith(RomsDoDispositivo(filho, porNome, resolvidos, emCurso));
+        }
+        emCurso.Remove(nome);
+        resolvidos[nome] = crcs;
+        return crcs;
+    }
+
+    private static IEnumerable<(SetArcade Set, string[] Dispositivos)> LerMaquinas(Stream fonte, BaseArcade baseArcade)
     {
         // O MAME inclui um DTD interno enorme. Os atributos usados aqui têm defaults explícitos.
         using var xml = XmlReader.Create(fonte, new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore });
@@ -55,6 +113,9 @@ internal static class LeitorArcade
                 }
             }
 
+            var dispositivos = item.Elements("device_ref").Select(d => (string?)d.Attribute("name"))
+                .OfType<string>().Where(d => d.Length > 0 && d != nome).Distinct(StringComparer.Ordinal).ToArray();
+
             var rotacao = (int?)item.Element("display")?.Attribute("rotate");
             bool? vertical = (string?)item.Element("video")?.Attribute("orientation") switch
             {
@@ -69,10 +130,10 @@ internal static class LeitorArcade
                 _ => null,
             };
 
-            yield return new SetArcade(baseArcade, nome, (string?)item.Element("description") ?? nome,
+            yield return (new SetArcade(baseArcade, nome, (string?)item.Element("description") ?? nome,
                 (string?)item.Element("year"), (string?)item.Element("manufacturer"),
                 (string?)item.Attribute("cloneof"), (string?)item.Attribute("romof"),
-                rotacao, vertical, salvaEstado, [.. crcs], tipo);
+                rotacao, vertical, salvaEstado, [.. crcs], tipo), dispositivos);
         }
     }
 }

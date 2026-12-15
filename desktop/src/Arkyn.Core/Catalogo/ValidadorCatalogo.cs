@@ -128,7 +128,7 @@ public static partial class ValidadorCatalogo
         }
 
         var arcade = s.Id is SistemaId.Arcade or SistemaId.Mame;
-        if (s.ScreenscraperId < (arcade ? 0 : 1)) { p.Add("screenscraperId inválido."); }
+        if (s.ScreenscraperId < 1) { p.Add("screenscraperId inválido."); } // (B-118) arcade e MAME = 75 (Mame)
         if (string.IsNullOrWhiteSpace(s.ThumbnailsNome)) { p.Add("thumbnailsNome vazio."); }
         if ((!arcade && s.Dats.Count == 0) || s.Dats.Any(string.IsNullOrWhiteSpace)) { p.Add("dats vazio."); }
     }

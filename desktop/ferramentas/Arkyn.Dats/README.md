@@ -43,7 +43,7 @@ Para regenerar o índice embutido, retire `--saida`. Os dois arquivos são exigi
 dotnet run --project ferramentas/Arkyn.Dats -- --fbneo-dat FBNeo.dat --mame-listxml mame0289.xml --saida identificacao-arcade.db
 ```
 
-Cada base conserva o namespace dos seus sets, com nome, descrição, ano, fabricante, parentesco, orientação e suporte a save state quando a fonte informa esses dados. Os CRCs das ROMs com dump ficam em uma lista binária por set. O nome em `romof` pode identificar o set pai ou uma BIOS.
+Cada base conserva o namespace dos seus sets, com nome, descrição, ano, fabricante, parentesco, orientação e suporte a save state quando a fonte informa esses dados. Os CRCs das ROMs com dump ficam em uma lista binária por set. Desde a B-117 (`sets_arcade` 3), cada set guarda também, em `crcs_dispositivo`, os CRCs das ROMs dos dispositivos que ele referencia (`<device_ref>`, resolvido recursivamente), para aceitar ZIPs non-merged que trazem, por exemplo, o `dl-1425.bin` do QSound. O nome em `romof` pode identificar o set pai ou uma BIOS.
 
 ## O que entra no índice
 

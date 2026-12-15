@@ -10,4 +10,11 @@ public enum TipoSetArcade { Jogo = 0, Bios = 1, Outro = 2 }
 public sealed record SetArcade(
     BaseArcade Base, string Nome, string Descricao, string? Ano, string? Fabricante,
     string? CloneOf, string? RomOf, int? Rotacao, bool? Vertical, bool? SalvaEstado,
-    IReadOnlyList<uint> Crcs, TipoSetArcade Tipo = TipoSetArcade.Jogo);
+    IReadOnlyList<uint> Crcs, TipoSetArcade Tipo = TipoSetArcade.Jogo)
+{
+    /// <summary>
+    /// (B-117) CRCs das ROMs dos dispositivos que o set usa (<c>device_ref</c> do <c>-listxml</c>, resolvido
+    /// recursivamente), fora os que já estão em <see cref="Crcs"/>. Um ZIP non-merged pode trazê-las junto.
+    /// </summary>
+    public IReadOnlyList<uint> CrcsDispositivo { get; init; } = [];
+}

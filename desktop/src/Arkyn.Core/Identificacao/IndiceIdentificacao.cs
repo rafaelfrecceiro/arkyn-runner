@@ -42,7 +42,8 @@ public sealed class IndiceIdentificacao : IDisposable
 
     /// <summary>Versão do esquema; a ferramenta grava em <c>meta.esquema</c>. (T-110) 2: metadados no <c>jogo</c>.</summary>
     public const int Esquema = 2;
-    public const string EsquemaArcade = "2";
+    /// <summary>Versão da tabela <c>set_arcade</c> (<c>meta.sets_arcade</c>). (B-117) 3: <c>crcs_dispositivo</c>.</summary>
+    public const string EsquemaArcade = "3";
 
     /// <summary>(T-110) Chave do <c>meta</c> com os rótulos de gênero fora do mapa (JSON: rótulo → entradas).</summary>
     public const string MetaGenerosDesconhecidos = "generos_desconhecidos";
@@ -255,7 +256,7 @@ public sealed class IndiceIdentificacao : IDisposable
         {
             using var cmd = _conexao.CreateCommand();
             cmd.CommandText = """
-                SELECT nome, descricao, ano, fabricante, cloneof, romof, rotacao, vertical, salva_estado, crcs, tipo
+                SELECT nome, descricao, ano, fabricante, cloneof, romof, rotacao, vertical, salva_estado, crcs, tipo, crcs_dispositivo
                 FROM set_arcade WHERE base = $base AND nome = $nome
                 """;
             cmd.Parameters.AddWithValue("$base", (int)baseArcade);
@@ -266,17 +267,25 @@ public sealed class IndiceIdentificacao : IDisposable
                 return null;
             }
 
-            var bytes = r.GetFieldValue<byte[]>(9);
-            var crcs = new uint[bytes.Length / sizeof(uint)];
-            for (var i = 0; i < crcs.Length; i++)
-            {
-                crcs[i] = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(i * sizeof(uint)));
-            }
             return new SetArcade(baseArcade, r.GetString(0), r.GetString(1), TextoOpcional(2), TextoOpcional(3),
                 TextoOpcional(4), TextoOpcional(5), r.IsDBNull(6) ? null : r.GetInt32(6),
-                r.IsDBNull(7) ? null : r.GetBoolean(7), r.IsDBNull(8) ? null : r.GetBoolean(8), crcs, (TipoSetArcade)r.GetInt32(10));
+                r.IsDBNull(7) ? null : r.GetBoolean(7), r.IsDBNull(8) ? null : r.GetBoolean(8), Crcs(9), (TipoSetArcade)r.GetInt32(10))
+            {
+                CrcsDispositivo = r.IsDBNull(11) ? [] : Crcs(11),
+            };
 
             string? TextoOpcional(int coluna) => r.IsDBNull(coluna) ? null : r.GetString(coluna);
+
+            uint[] Crcs(int coluna)
+            {
+                var bytes = r.GetFieldValue<byte[]>(coluna);
+                var crcs = new uint[bytes.Length / sizeof(uint)];
+                for (var i = 0; i < crcs.Length; i++)
+                {
+                    crcs[i] = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(i * sizeof(uint)));
+                }
+                return crcs;
+            }
         }
     }
 
