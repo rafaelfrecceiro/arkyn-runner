@@ -104,6 +104,29 @@ public sealed class LeitorRom(CatalogoSistemas catalogo, IndiceIdentificacao? in
     }
 
     /// <summary>
+    /// (v27, T-215, §4.9) O ZIP do set pai que falta ao lado de um clone de romset <i>split</i> (<c>dino.zip</c> para o
+    /// <c>dinoj.zip</c>), ou nulo. Falta de arquivo, não ROM ruim: o <c>jogo.abrir</c> devolve <c>BIOS_AUSENTE</c> com
+    /// esse arquivo, e não <c>JOGO_RECUSADO</c> (que marcaria o jogo como "Não funciona").
+    /// </summary>
+    public string? PaiArcadeFaltando(string caminho, SistemaId sistema, CancellationToken ct)
+    {
+        if (_zipArcade is null || sistema is not (SistemaId.Arcade or SistemaId.Mame))
+        {
+            return null;
+        }
+        try
+        {
+            using var fluxo = Abrir(caminho);
+            using var zip = new ZipArchive(fluxo, ZipArchiveMode.Read);
+            return _zipArcade.PaiFaltando(caminho, zip, sistema == SistemaId.Mame ? BaseArcade.Mame : BaseArcade.Fbneo, ct);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return null; // ilegível: o fluxo de sempre (ROM_ILEGIVEL ou o núcleo) decide
+        }
+    }
+
+    /// <summary>
     /// (v21, §6.3) O sistema de uma extensão ambígua quando o conteúdo não decide: o <c>.bin</c> é Mega Drive e o disco
     /// (<c>.cue</c>, <c>.chd</c>, <c>.m3u</c>) é PS1, como antes dos sistemas novos. Só vale se o sistema aceita a extensão.
     /// </summary>

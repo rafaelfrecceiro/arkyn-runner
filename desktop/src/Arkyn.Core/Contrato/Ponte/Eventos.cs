@@ -154,3 +154,21 @@ public sealed record SyncStatus(
 
 /// <summary>(v11, adendo 1) O jogo do <c>sync.status</c>.</summary>
 public sealed record JogoSyncStatus(long Id, string Nome);
+
+/// <summary>(v13) <c>limpeza.progresso</c>: um por jogo concluído (apagado ou recusado).</summary>
+public sealed record LimpezaProgresso(int Feitos, int Total) : IJsonOnDeserialized
+{
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if (Feitos < 0 || Total < 1 || Feitos > Total)
+        {
+            throw new JsonException("limpeza.progresso fora da faixa.");
+        }
+    }
+}
+
+/// <summary>(v13) Um jogo que o <c>limpeza.apagar</c> não apagou, com o erro (<c>INVALIDO</c> ou <c>INTERNO</c>).</summary>
+public sealed record RecusadoLimpeza(long Id, Erro Erro);
+
+/// <summary>(v13) <c>limpeza.fim</c>: sempre sai, depois do <c>jogos.alterados</c> da limpeza.</summary>
+public sealed record LimpezaFim(IReadOnlyList<long> Apagados, IReadOnlyList<RecusadoLimpeza> Recusados, long Bytes, int Definitivos);

@@ -227,3 +227,52 @@ public sealed record SyncPularP(long Id);
 public enum NivelLogUi { Info, Aviso, Erro }
 
 public sealed record LogUiP(NivelLogUi Nivel, string Mensagem);
+
+/// <summary>(v13, §4.9) <c>jogo.naoFunciona</c>: marca ou tira a marca manual (tirar também tira a automática).</summary>
+public sealed record JogoNaoFuncionaP(long Id, bool Marcar);
+
+/// <summary>(v13) <c>limpeza.resumo</c>: os ids de cada grupo da tela Limpar biblioteca, sem os jogos ausentes.</summary>
+public sealed record LimpezaResumoR(
+    IReadOnlyList<long> NaoFuncionam, IReadOnlyList<long> SemCapa, IReadOnlyList<long> NaoIdentificados,
+    IReadOnlyList<GrupoDuplicado> Duplicados, int ProcurandoArte);
+
+/// <summary>Regras comuns dos ids do <c>limpeza.conferir</c> e do <c>limpeza.apagar</c>.</summary>
+internal static class RegrasIdsLimpeza
+{
+    public const int Maximo = 5000;
+
+    public static void Validar(IReadOnlyList<long>? ids)
+    {
+        if (ids is null || ids.Count is 0 or > Maximo || ids.Distinct().Count() != ids.Count)
+        {
+            throw new JsonForaDoContrato("Escolha de 1 a 5.000 jogos, sem repetir.");
+        }
+    }
+}
+
+/// <summary>(v13) <c>limpeza.conferir</c>: de 1 a 5.000 ids, sem repetir.</summary>
+public sealed record LimpezaIdsP(IReadOnlyList<long> Ids) : IJsonOnDeserialized
+{
+    void IJsonOnDeserialized.OnDeserialized() => RegrasIdsLimpeza.Validar(Ids);
+}
+
+/// <summary>(v13) Os itens na ordem do pedido (ids sumidos ficam de fora) e a soma dos que vão (sem bloqueio).</summary>
+public sealed record LimpezaConferirR(IReadOnlyList<ItemApagar> Itens, long Bytes);
+
+/// <summary>
+/// (v13) <c>limpeza.apagar</c>. <c>Definitivos</c> = a 2ª confirmação de quem vai de vez (DU-41a): contido em <c>Ids</c> e
+/// sem repetir; omitido = nenhum.
+/// </summary>
+public sealed record LimpezaApagarP(
+    IReadOnlyList<long> Ids,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? Definitivos = null) : IJsonOnDeserialized
+{
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        RegrasIdsLimpeza.Validar(Ids);
+        if (Definitivos is { } d && (d.Distinct().Count() != d.Count || d.Except(Ids).Any()))
+        {
+            throw new JsonForaDoContrato("Só dá para apagar de vez os jogos que estão no pedido.");
+        }
+    }
+}

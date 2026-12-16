@@ -38,18 +38,73 @@ public sealed record Sistema(
 [JsonConverter(typeof(EnumCamel<Identificacao>))]
 public enum Identificacao { Dat, Serial, Nome, Manual, Nao }
 
+/// <summary>
+/// (v13, §4.9, RN-15) Por que o jogo está marcado como "Não funciona". <c>Rom</c> e <c>Emulador</c> são marcas
+/// automáticas (saem sozinhas quando o jogo roda); <c>Manual</c> só o dono tira.
+/// </summary>
+[JsonConverter(typeof(EnumCamel<CausaNaoFunciona>))]
+public enum CausaNaoFunciona { Rom, Emulador, Manual }
+
+/// <summary>(v13, §4.9) A marca "Não funciona" de um jogo. <c>Mensagem</c> = a do erro que marcou; null na manual.</summary>
+public sealed record NaoFunciona(CausaNaoFunciona Causa, DateTimeOffset Em, string? Mensagem);
+
 public sealed record ArteJogo(bool Capa, bool Fundo, bool Logo, int Telas, int Versao);
+
+/// <summary>(v13, §4.9, ADR-028) Para onde vão os arquivos de um jogo apagado pela limpeza.</summary>
+/// <remarks><c>Definitivo</c> = disco sem Lixeira (DU-41a = 3): só sai com o id em <c>definitivos</c> (a segunda confirmação).</remarks>
+[JsonConverter(typeof(EnumCamel<DestinoApagar>))]
+public enum DestinoApagar { Lixeira, Definitivo }
+
+/// <summary>(v13, §4.9) As travas do apagar.</summary>
+[JsonConverter(typeof(EnumKebab<MotivoBloqueio>))]
+public enum MotivoBloqueio { ForaDasPastas, UsadoPorOutro, PastaInacessivel }
+
+/// <summary>(v13) Por que um jogo não pode ser apagado agora, com a frase da tela.</summary>
+public sealed record BloqueioApagar(MotivoBloqueio Motivo, string Mensagem);
+
+/// <summary>(v13) Um arquivo do conjunto de um jogo. O caminho absoluto só aparece na confirmação (DU-40), nunca no detalhe (DU-31).</summary>
+public sealed record ArquivoApagar(string Caminho, long Bytes);
+
+/// <summary>
+/// (v13, <c>limpeza.conferir</c>) O que sairia de um jogo: os arquivos do conjunto (ao menos um), o total, o destino e,
+/// se, e só se, o destino é nulo, a trava.
+/// </summary>
+public sealed record ItemApagar(
+    long Id, string Nome, SistemaId Sistema, IReadOnlyList<ArquivoApagar> Arquivos, long Bytes, DestinoApagar? Destino,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BloqueioApagar? Bloqueio = null) : IJsonOnDeserialized
+{
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if ((Destino is null) != (Bloqueio is not null) || Arquivos.Count == 0)
+        {
+            throw new JsonException("ItemApagar: bloqueio vem se, e só se, destino = null, e há ao menos um arquivo.");
+        }
+    }
+}
+
+/// <summary>(v13, <c>limpeza.resumo</c>) 2 ou mais jogos com o mesmo conteúdo; o 1º id é a sugestão de qual fica (§4.9).</summary>
+public sealed record GrupoDuplicado(SistemaId Sistema, string Chave, IReadOnlyList<long> Ids) : IJsonOnDeserialized
+{
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if (Ids.Count < 2)
+        {
+            throw new JsonException("Um grupo de duplicados tem 2 ou mais jogos.");
+        }
+    }
+}
 
 /// <summary>
 /// <c>Cor</c> é o hex dominante da arte, ou null sem arte. v9: <c>Genero</c> é um nome de
 /// <see cref="Arkyn.Core.Identificacao.Generos.Todos"/> (o Shell passa pelo <c>Generos.Normalizar</c>) ou null;
-/// <c>Jogadores</c> é o máximo de jogadores (≥ 1) ou null sem o dado.
+/// <c>Jogadores</c> é o máximo de jogadores (≥ 1) ou null sem o dado. v13: <c>NaoFunciona</c> omitido = sem marca.
 /// </summary>
 public sealed record JogoResumo(
     long Id, SistemaId Sistema, string Nome, string Chave, string? Regiao, int? Ano, string? Genero, int? Jogadores, string? Cor,
     ArteJogo Arte, long TempoS, DateTimeOffset? UltimaVez, int Vezes, IReadOnlyList<long> Tags,
     Identificacao Identificacao, bool TemAuto,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ResumoConquistas? Conquistas = null) : IJsonOnDeserialized
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ResumoConquistas? Conquistas = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NaoFunciona? NaoFunciona = null) : IJsonOnDeserialized
 {
     void IJsonOnDeserialized.OnDeserialized()
     {

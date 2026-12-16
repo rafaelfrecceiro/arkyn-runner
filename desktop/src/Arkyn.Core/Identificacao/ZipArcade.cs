@@ -86,6 +86,37 @@ internal sealed class ZipArcade(IndiceIdentificacao indice)
         return encontrouRomDoSet;
     }
 
+    /// <summary>
+    /// (v27, T-215, §4.9) O arquivo do set pai que falta para um clone de romset <i>split</i>: o ZIP do clone só traz o
+    /// que é dele, e o núcleo procura o resto no ZIP do pai, na mesma pasta. Falta o pai quando o clone não traz alguma
+    /// ROM que vem do pai (fora as da BIOS, que tem regra própria) e o <c>&lt;pai&gt;.zip</c> não está ao lado. Um ZIP
+    /// <i>non-merged</i> traz tudo e não precisa do pai.
+    /// </summary>
+    /// <returns><c>&lt;pai&gt;.zip</c>, ou nulo quando não falta nada (ou o set não é clone).</returns>
+    public string? PaiFaltando(string caminho, ZipArchive zip, BaseArcade baseArcade, CancellationToken ct)
+    {
+        var nome = Path.GetFileNameWithoutExtension(caminho);
+        if (indice.PorSetArcade(baseArcade, nome) is not { CloneOf: { Length: > 0 } nomePai } set
+            || indice.PorSetArcade(baseArcade, nomePai) is not { } pai)
+        {
+            return null;
+        }
+        var arquivoPai = nomePai + Path.GetExtension(caminho);
+        if (File.Exists(Path.Combine(Path.GetDirectoryName(caminho) ?? "", arquivoPai)))
+        {
+            return null;
+        }
+
+        var daBios = indice.BiosDoSet(baseArcade, nome)?.Crcs.ToHashSet() ?? [];
+        var doPai = set.Crcs.Intersect(pai.Crcs).Where(c => !daBios.Contains(c)).ToHashSet();
+        foreach (var entrada in zip.Entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            doPai.Remove(entrada.Crc32);
+        }
+        return doPai.Count > 0 ? arquivoPai : null;
+    }
+
     private static SetArcade? Escolher(SetArcade? fbneo, SetArcade? mame, string caminho)
     {
         if (fbneo is null || mame is null)

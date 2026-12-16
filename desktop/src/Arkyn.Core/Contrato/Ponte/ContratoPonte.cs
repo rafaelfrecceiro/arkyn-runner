@@ -69,6 +69,10 @@ public static class ContratoPonte
         ["atualizacao.instalar"] = new(V, V),
         ["dados.apagarTudo"] = new(typeof(DadosApagarTudoP), V),
         ["log.ui"] = new(typeof(LogUiP), V),
+        ["jogo.naoFunciona"] = new(typeof(JogoNaoFuncionaP), typeof(JogoR)), // v13 (§4.9, ADR-028)
+        ["limpeza.resumo"] = new(V, typeof(LimpezaResumoR)),
+        ["limpeza.conferir"] = new(typeof(LimpezaIdsP), typeof(LimpezaConferirR)),
+        ["limpeza.apagar"] = new(typeof(LimpezaApagarP), typeof(IniciadaR)),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     public static FrozenDictionary<string, Type> Eventos { get; } = new Dictionary<string, Type>
@@ -89,5 +93,7 @@ public static class ContratoPonte
         ["bios.fim"] = typeof(BiosFim), // v11 (ADR-023)
         ["sync.progresso"] = typeof(SyncProgresso), // v11 (§4.8)
         ["sync.status"] = typeof(SyncStatus),
+        ["limpeza.progresso"] = typeof(LimpezaProgresso), // v13 (§4.9)
+        ["limpeza.fim"] = typeof(LimpezaFim),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 }
