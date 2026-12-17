@@ -17,6 +17,7 @@ namespace Arkyn.Runner;
 /// Arkyn.Runner --pedido tmp\pedido-N.json [--pipe arkyn-N] [--janela] [--segundos N] [--log arquivo]
 ///              [--rewind-aos S --segurar-rewind D [--repetir-rewind P]]   (M1 segurado sozinho, medição da T-030)
 ///              [--atalhos-roteiro]   (View + Menu e View + RT de mentira, aceite da T-032)
+///              [--turbo-roteiro]     (A segurado a 1× e a 2×, apertos vistos pelo núcleo no log, aceite da T-224)
 ///              [--vitrine-avisos]   (todas as pílulas de aviso, uma por segundo; com ARKYN_FOTO_HUD, a foto de cada, T-102)
 ///              [--vitrine-movimento]   (T-201: a entrada, a saída, a troca, o pulso e a miniatura das pílulas, com a foto
 ///                                    de cada momento no ARKYN_FOTO_HUD) [--animacoes-reduzidas] (as pílulas só esmaecem)
@@ -153,6 +154,7 @@ internal static class Program
                 AlternarAceleracaoS = Math.Max(0, a.Inteiro("alternar-aceleracao") ?? 0),
                 RoteiroRewind = Roteiro(a),
                 RoteiroAtalhos = a.Tem("atalhos-roteiro"),
+                RoteiroTurbo = a.Tem("turbo-roteiro"), // T-224: medir a rajada com o turbo do pedido
                 VitrineAvisos = a.Tem("vitrine-avisos"),
                 VitrineCola = a.Tem("vitrine-cola"),
                 VitrineMovimento = a.Tem("vitrine-movimento"),
@@ -249,6 +251,7 @@ internal static class Program
             TetoRewindBytes = p.Rewind.OrcamentoMb * 1024L * 1024,
             RoteiroRewind = Roteiro(a),
             RoteiroAtalhos = a.Tem("atalhos-roteiro"),
+            RoteiroTurbo = a.Tem("turbo-roteiro"), // T-224: medir a rajada com o turbo do pedido
             VitrineAvisos = a.Tem("vitrine-avisos"),
             VitrineCola = a.Tem("vitrine-cola"),
             VitrineMovimento = a.Tem("vitrine-movimento"),

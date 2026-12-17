@@ -61,6 +61,9 @@ internal sealed record OpcoesJogo(
     /// <summary>Aceite da T-032 sem controle no PC: View + Menu e View + RT de mentira (<see cref="EntradaRoteiroAtalhos"/>).</summary>
     public bool RoteiroAtalhos { get; init; }
 
+    /// <summary>Aceite da T-224 sem controle no PC: o A segurado a 1× e a 2× e os apertos contados (<see cref="EntradaRoteiroTurbo"/>).</summary>
+    public bool RoteiroTurbo { get; init; }
+
     /// <summary>Conferência da T-102: todas as pílulas de aviso, uma por segundo (<see cref="Hud.VitrineAvisos"/>).</summary>
     public bool VitrineAvisos { get; init; }
 

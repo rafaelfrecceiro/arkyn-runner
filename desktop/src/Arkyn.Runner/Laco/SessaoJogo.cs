@@ -38,6 +38,7 @@ internal sealed partial class SessaoJogo : IDisposable
     private readonly EnergiaNoJogo _energia;
     private readonly EntradaSdl _entradaSdl;
     private readonly EntradaTecladoJogo? _tecladoJogo;
+    private readonly Turbo? _turbo; // v28 (T-224): só com a lista do pedido
     private readonly EntradaComLatch _entrada;
     private readonly MaquinaAtalhos _atalhos;
     private readonly SavesRapidos _rapidos;
@@ -77,6 +78,9 @@ internal sealed partial class SessaoJogo : IDisposable
             {
                 _tecladoJogo = new EntradaTecladoJogo(botoes, LacoJogo.Scancode, o.Sistema);
             }
+            // v28 (§6.4 "Turbo", ADR-029): sem a lista, ou com ela vazia, o filtro nem é montado.
+            _turbo = o.BotoesJogo?.Turbo is { Count: > 0 } turbo ? new Turbo(turbo) : null;
+            Log.Info(Turbo.Linha(_turbo?.Botoes));
             _entrada = MontarEntrada();
             _atalhos = LacoJogo.CriarAtalhos(o.Controles); // T-032/T-096: combos retidos, botões reservados, teclas e paddles (§6.4)
             _entrada.Atalhos = _atalhos;
@@ -226,6 +230,7 @@ internal sealed partial class SessaoJogo : IDisposable
             AnalogicoNoDirecional = _o.AnalogicoNoDirecional,
             TecladoJogo = _tecladoJogo,
             ControleJogo = _o.BotoesJogo is { Controle.Count: > 0 } botoes ? new MapaControleJogo(botoes) : null,
+            Turbo = _turbo,
         };
         Nucleo.Entrada = _modos.EntradaDoNucleo(entrada);
         if (_o.AnalogicoNoDirecional)
@@ -242,6 +247,7 @@ internal sealed partial class SessaoJogo : IDisposable
         return new PassoQuadro(this, this, new NucleoNoPasso(Nucleo, _conquistas is null ? null : _conquistas.Quadro), new AudioNoPasso(_audio, _transicao, _amostrasPorQuadro), this)
         {
             Volta = rewind,
+            AntesDeCadaRetroRun = _turbo is null ? [] : [new TurboNoPasso(_turbo)], // v28: a fase anda por retro_run de jogo
             Observadores = rewind is null ? [] : [rewind],
             ObservadoresVolta = [this],
         };

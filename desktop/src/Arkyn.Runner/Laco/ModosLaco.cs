@@ -76,6 +76,10 @@ internal sealed class ModosLaco(IReadOnlyList<IModoLaco> modos)
         {
             lista.Add(new ModoRoteiroAtalhos());
         }
+        if (o.RoteiroTurbo)
+        {
+            lista.Add(new ModoRoteiroTurbo());
+        }
         if (o.FalharEntrada)
         {
             lista.Add(new ModoFalharEntrada());
@@ -255,6 +259,28 @@ internal sealed class ModoRoteiroAtalhos : IModoLaco
         fontes.Add(new EntradaRoteiroAtalhos());
         Log.Aviso("TESTE: controle de mentira com View + Menu e View + RT (--atalhos-roteiro).");
     }
+}
+
+/// <summary>
+/// <c>--turbo-roteiro</c> (aceite da T-224 sem controle no PC): o A segurado de 1 a 5 s a 1Ã— e de 7 a 11 s a 2Ã—
+/// (<see cref="EntradaRoteiroTurbo"/>); o nÃºcleo vÃª a rajada do turbo do pedido, e o log traz os apertos por segundo.
+/// </summary>
+internal sealed class ModoRoteiroTurbo : IModoLaco
+{
+    private readonly EntradaRoteiroTurbo _roteiro = new();
+    private EntradaRoteiroTurbo.Contador? _contador;
+
+    public int? VelocidadeFixa => _roteiro.Agora >= EntradaRoteiroTurbo.InicioDo2x ? 2 : null;
+
+    public void FontesDeEntrada(List<IEntradaRetroPad> fontes)
+    {
+        fontes.Add(_roteiro);
+        Log.Aviso("TESTE: A segurado de 1 a 5 s a 1x e de 7 a 11 s a 2x (--turbo-roteiro).");
+    }
+
+    public IEntradaRetroPad EntradaDoNucleo(IEntradaRetroPad entrada) => _contador = new EntradaRoteiroTurbo.Contador(entrada, _roteiro);
+
+    public void DepoisDosQuadros(SessaoJogo s, double agora) => _contador?.TalvezResumir();
 }
 
 /// <summary>

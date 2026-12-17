@@ -69,6 +69,15 @@ internal interface IObservadorQuadro
     void DepoisDoQuadro(int quadrosJogo);
 }
 
+/// <summary>
+/// (v28, T-224) Ponto de extensão: um <c>retro_run</c> de jogo vai começar. Hoje é o turbo (a fase anda um quadro do
+/// núcleo, §6.4 "Turbo"); o quadro mudo do rewind (<see cref="IVoltaNoTempo.Voltar"/>) não passa aqui.
+/// </summary>
+internal interface IAntesDoRetroRun
+{
+    void AntesDoRetroRun();
+}
+
 /// <summary>Observa a volta inteira depois dos quadros e antes do vídeo (controle da fila de áudio, medição, log, <c>.srm</c>).</summary>
 internal interface IObservadorVolta
 {
@@ -98,6 +107,9 @@ internal sealed class PassoQuadro(IEtapaEntrada entrada, IRitmoPasso ritmo, INuc
 
     /// <summary>Observadores de cada quadro de relógio, nesta ordem (a captura do rewind; o clipe e as conquistas depois).</summary>
     public IReadOnlyList<IObservadorQuadro> Observadores { get; init; } = [];
+
+    /// <summary>(v28, T-224) Chamados antes de cada <c>retro_run</c> de jogo (o turbo), nunca no rewind.</summary>
+    public IReadOnlyList<IAntesDoRetroRun> AntesDeCadaRetroRun { get; init; } = [];
 
     /// <summary>Observadores da volta, nesta ordem, antes do vídeo.</summary>
     public IReadOnlyList<IObservadorVolta> ObservadoresVolta { get; init; } = [];
@@ -138,6 +150,10 @@ internal sealed class PassoQuadro(IEtapaEntrada entrada, IRitmoPasso ritmo, INuc
             }
             for (var v = 0; v < velocidade; v++)
             {
+                foreach (var a in AntesDeCadaRetroRun)
+                {
+                    a.AntesDoRetroRun();
+                }
                 nucleo.Rodar();
                 if (velocidade == 1)
                 {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 using Arkyn.Runner.Audio;
 using Arkyn.Runner.Diagnostico;
+using Arkyn.Runner.Entrada;
 using Arkyn.Runner.Libretro;
 using Arkyn.Runner.Painel;
 
@@ -18,6 +19,12 @@ internal sealed class NucleoNoPasso(Nucleo nucleo, Action? depoisDoQuadro = null
     public ReadOnlySpan<short> Audio => nucleo.Audio;
 
     public void DescartarAudio() => nucleo.DescartarAudio();
+}
+
+/// <summary>(v28, T-224) O turbo no <see cref="PassoQuadro"/>: um quadro do núcleo a cada <c>retro_run</c> de jogo.</summary>
+internal sealed class TurboNoPasso(Turbo turbo) : IAntesDoRetroRun
+{
+    public void AntesDoRetroRun() => turbo.Avancar();
 }
 
 /// <summary>A fila da SDL vista pelo <see cref="PassoQuadro"/>, com a rampa de som ↔ silêncio (<see cref="TransicaoAudio"/>, T-031).</summary>

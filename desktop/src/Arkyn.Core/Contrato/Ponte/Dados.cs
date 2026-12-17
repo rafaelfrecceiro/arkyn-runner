@@ -326,13 +326,16 @@ public sealed record ConfigSync(string? Pasta, string Aparelho)
 /// v9: sem o <c>vpsUrl</c> (A-06): o servidor fica só no <c>config.json</c> e no <c>ARKYN_VPS_URL</c>
 /// (<c>IConfigArkyn.VpsUrl</c>, fora da ponte); entram <c>Animacoes</c> e <c>Backup</c>. v11: <c>Sync</c>. v12:
 /// <c>Imagem</c>, os ajustes por sistema (parcial: sistema ausente = <c>Sistema.imagem.padrao</c>; padrão <c>{}</c>).
+/// v14 (DU-43a = 2): <c>BotoesJogoPorJogo</c>, o 3º nível do mapa de botões, pela <c>chave</c> do jogo (§4.2; até
+/// <see cref="MapaBotoesJogo.MapasDeJogoMaximo"/>); a resolução é <see cref="MapaBotoesJogo.Resolver"/>.
 /// </summary>
 public sealed record Config(
     int VolumeSons, int VolumeMusica, int VolumeJogos, bool SonsLigados, bool MusicaLigada, string PastaBios,
     Animacoes Animacoes, ConfigBackup Backup, Controles Controles, ConfigSync Sync,
     IReadOnlyDictionary<SistemaId, AjustesImagem> Imagem,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapaBotoesJogo? BotoesJogo = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<SistemaId, MapaBotoesJogo>? BotoesJogoPorSistema = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<SistemaId, MapaBotoesJogo>? BotoesJogoPorSistema = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, MapaBotoesJogo>? BotoesJogoPorJogo = null);
 
 /// <summary>
 /// <c>Partial&lt;Config&gt;</c> só no primeiro nível: <c>Controles</c>, <c>Backup</c>, <c>Sync</c> e <c>Imagem</c> (v12), se
@@ -351,7 +354,8 @@ public sealed record ConfigParcial(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConfigSync? Sync = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<SistemaId, AjustesImagem>? Imagem = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapaBotoesJogo? BotoesJogo = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<SistemaId, MapaBotoesJogo>? BotoesJogoPorSistema = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<SistemaId, MapaBotoesJogo>? BotoesJogoPorSistema = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, MapaBotoesJogo>? BotoesJogoPorJogo = null);
 
 /// <summary>
 /// v11 (§4.8): os grupos indivisíveis da sincronização, como saem no fio: <c>sram-auto</c> (o <c>.srm</c> e o auto-save
